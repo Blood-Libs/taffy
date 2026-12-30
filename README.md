@@ -1,5 +1,7 @@
 # `taffy` (Blood `v0.0.26`)
 
+[![BloodPkg](https://bloodpkg.org/badge/blood-libs/taffy.svg)](https://bloodpkg.org/pkg/blood-libs/taffy/)
+
 <!-- blood-libs:install:start -->
 > **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/taffy@v0.2.0` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
 <!-- blood-libs:install:end -->
