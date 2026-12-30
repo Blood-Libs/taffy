@@ -363,18 +363,21 @@ priv fn compute_grid_size_estimate(
     (col_counts, row_counts)
 }
 
+@inline
 priv fn clamp_span_to_limited_grid(span: Line<OriginZeroLine>) -> Line<OriginZeroLine> {
     let s = std.num.clamp(span.start.v.to_i32(), MIN_OZ_LINE.to_i32(), MAX_OZ_LINE.to_i32() - 1)
     let e = std.num.clamp(span.end.v.to_i32(), s + 1, MAX_OZ_LINE.to_i32())
     Line { start: oz_line(s.to_i16()), end: oz_line(e.to_i16()) }
 }
 
+@inline
 priv fn resolve_indefinite_grid_span(pos: OriginZeroLine, span: u16) -> Line<OriginZeroLine> {
     let p = pos.v.to_i32()
     let sp = span.to_i32()
     Line { start: oz_line(oz_clamp_i32(p)), end: oz_line(oz_clamp_i32(p + sp)) }
 }
 
+@inline
 priv fn placement_for_axis(p: InBothAbsAxis<Line<OzPlacement>>, axis: AbsoluteAxis) -> Line<OzPlacement> {
     match axis {
         .Horizontal => p.horizontal,
@@ -415,44 +418,58 @@ priv fn place_grid_items(
     let primary_axis = auto_flow.primary_axis().to_abs()
     let secondary_axis = primary_axis.other_axis()
 
-    // 1. Definitely placed items in both axes
+    // 1. Definitely placed items in both axes (also record if passes 2/4 are needed)
+    let has_sec_only = false
+    let has_remaining = false
     for i in 0..items.len() {
         let pl = placements[i]
-        if oz_line_is_definite(pl.horizontal) && oz_line_is_definite(pl.vertical) {
+        let p_def = oz_line_is_definite(placement_for_axis(pl, primary_axis))
+        let s_def = oz_line_is_definite(placement_for_axis(pl, secondary_axis))
+        if p_def && s_def {
             let p_span = oz_line_resolve_definite(placement_for_axis(pl, primary_axis))
             let s_span = oz_line_resolve_definite(placement_for_axis(pl, secondary_axis))
             record_grid_placement(mut matrix, mut items[i], primary_axis, p_span, s_span, .DefinitelyPlaced)
+        } else if s_def {
+            has_sec_only = true
+        } else {
+            has_remaining = true
         }
     }
 
     // 2. Definite secondary axis only
-    for i in 0..items.len() {
-        let pl = placements[i]
-        if !oz_line_is_definite(placement_for_axis(pl, secondary_axis))
-            || oz_line_is_definite(placement_for_axis(pl, primary_axis))
-        {
-            continue
-        }
-        let pri_start_line = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
-        let sec_span = oz_line_resolve_definite(placement_for_axis(pl, secondary_axis))
-        let pos = if auto_flow.is_dense() {
-            pri_start_line
-        } else {
-            cell_matrix_auto_placement_cursor(matrix, primary_axis, sec_span.start) ?? pri_start_line
-        }
-        let pri_span_len = oz_line_indefinite_span(placement_for_axis(pl, primary_axis))
-        let final_pri = Line { start: pos, end: pos }
-        while true {
-            let cand = resolve_indefinite_grid_span(pos, pri_span_len)
-            match cell_matrix_line_area_collision_jump(matrix, primary_axis, cand, sec_span) {
-                .None => {
-                    final_pri = cand
-                    break
-                },
-                .Some(next_pos) => { pos = next_pos },
+    if has_sec_only {
+        for i in 0..items.len() {
+            let pl = placements[i]
+            if !oz_line_is_definite(placement_for_axis(pl, secondary_axis))
+                || oz_line_is_definite(placement_for_axis(pl, primary_axis))
+            {
+                continue
             }
+            let pri_start_line = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
+            let sec_span = oz_line_resolve_definite(placement_for_axis(pl, secondary_axis))
+            let pos = if auto_flow.is_dense() {
+                pri_start_line
+            } else {
+                cell_matrix_auto_placement_cursor(matrix, primary_axis, sec_span.start) ?? pri_start_line
+            }
+            let pri_span_len = oz_line_indefinite_span(placement_for_axis(pl, primary_axis))
+            let final_pri = Line { start: pos, end: pos }
+            while true {
+                let cand = resolve_indefinite_grid_span(pos, pri_span_len)
+                match cell_matrix_line_area_collision_jump(matrix, primary_axis, cand, sec_span) {
+                    .None => {
+                        final_pri = cand
+                        break
+                    },
+                    .Some(next_pos) => { pos = next_pos },
+                }
+            }
+            record_grid_placement(mut matrix, mut items[i], primary_axis, final_pri, sec_span, .AutoPlaced)
         }
-        record_grid_placement(mut matrix, mut items[i], primary_axis, final_pri, sec_span, .AutoPlaced)
+    }
+
+    if !has_remaining {
+        return
     }
 
     // 4. Remaining items (definite primary only, or indefinite in both axes)

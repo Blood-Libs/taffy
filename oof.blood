@@ -245,14 +245,17 @@ priv fn layout_oof_box(
     container_overflow: Point<Overflow>,
     grid_owner: Option<NodeId>,
 ) -> OofBoxLayout needs { LeafMeasure } {
-    let child_style = tree_style_cloned(tree, candidate.node)
+    let .Some(cand_at) = tree.nodes.index_of(candidate.node.key) else {
+        return OofBoxLayout { layout: Layout.new(), surfaced: Vec.new(), was_cached: false }
+    }
+    let child_grid_row = tree.nodes.values_view()[cand_at].style.grid_row
+    let child_grid_column = tree.nodes.values_view()[cand_at].style.grid_column
 
     let area_size = initial_area_size
     let area_offset = initial_area_offset
     if grid_owner is .Some(owner) {
         if tree.nodes.index_of(owner.key) is .Some(owner_at) {
-            let grid_info_opt = tree.nodes.values_view()[owner_at].detailed_grid_info.clone()
-            if grid_info_opt is .Some(grid_info) {
+            if tree.nodes.values_view()[owner_at].detailed_grid_info is .Some(grid_info) {
                 let area_rect = Rect {
                     left: area_offset.x,
                     right: area_offset.x + area_size.width,
@@ -260,8 +263,8 @@ priv fn layout_oof_box(
                     bottom: area_offset.y + area_size.height,
                 }
                 let grid_area = grid_info.resolve_absolute_grid_area(
-                    child_style.grid_row,
-                    child_style.grid_column,
+                    child_grid_row,
+                    child_grid_column,
                     direction,
                     area_rect,
                 )
@@ -278,19 +281,20 @@ priv fn layout_oof_box(
     let area_height = area_size.height
     let area_opt: Size<Option<f32>> = Size { width: .Some(area_width), height: .Some(area_height) }
 
-    let aspect_ratio = child_style.aspect_ratio
-    let margin = rect_lpa_maybe_resolve_single(child_style.margin, .Some(area_width))
-    let padding = rect_lp_resolve_or_zero(child_style.padding, .Some(area_width))
-    let border = rect_lp_resolve_or_zero(child_style.border, .Some(area_width))
+    let cs = tree.nodes.values_view()[cand_at].style
+    let aspect_ratio = cs.aspect_ratio
+    let margin = rect_lpa_maybe_resolve_single(cs.margin, .Some(area_width))
+    let padding = rect_lp_resolve_or_zero(cs.padding, .Some(area_width))
+    let border = rect_lp_resolve_or_zero(cs.border, .Some(area_width))
     let padding_border_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
-    let box_sizing_adjustment = if child_style.box_sizing is .ContentBox { padding_border_sum } else { Size.zero() }
+    let box_sizing_adjustment = if cs.box_sizing is .ContentBox { padding_border_sum } else { Size.zero() }
 
-    let left = child_style.inset.left.maybe_resolve(.Some(area_width))
-    let right = child_style.inset.right.maybe_resolve(.Some(area_width))
-    let top = child_style.inset.top.maybe_resolve(.Some(area_height))
-    let bottom = child_style.inset.bottom.maybe_resolve(.Some(area_height))
+    let left = cs.inset.left.maybe_resolve(.Some(area_width))
+    let right = cs.inset.right.maybe_resolve(.Some(area_width))
+    let top = cs.inset.top.maybe_resolve(.Some(area_height))
+    let bottom = cs.inset.bottom.maybe_resolve(.Some(area_height))
 
-    let size_style = child_style.size
+    let size_style = cs.size
     let style_size = size_opt_maybe_add_f32(
         size_opt_apply_aspect_ratio(size_dim_maybe_resolve(size_style, area_opt), aspect_ratio),
         box_sizing_adjustment,
@@ -298,7 +302,7 @@ priv fn layout_oof_box(
     let min_size = size_opt_maybe_max_f32(
         size_opt_or(
             size_opt_maybe_add_f32(
-                size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(child_style.min_size, area_opt), aspect_ratio),
+                size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(cs.min_size, area_opt), aspect_ratio),
                 box_sizing_adjustment,
             ),
             Size { width: .Some(padding_border_sum.width), height: .Some(padding_border_sum.height) },
@@ -306,26 +310,26 @@ priv fn layout_oof_box(
         padding_border_sum,
     )
     let max_size = size_opt_maybe_add_f32(
-        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(child_style.max_size, area_opt), aspect_ratio),
+        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(cs.max_size, area_opt), aspect_ratio),
         box_sizing_adjustment,
     )
     let known_dimensions = size_opt_maybe_clamp(style_size, min_size, max_size)
 
-    let is_replaced = child_style.item_is_replaced
-    let is_table = child_style.item_is_table
-    let item_direction = child_style.direction
-    let js_raw = match child_style.justify_self {
+    let is_replaced = cs.item_is_replaced
+    let is_table = cs.item_is_table
+    let item_direction = cs.direction
+    let js_raw = match cs.justify_self {
         .Some(js) => js.to_align_items(),
         .None => AlignItems.normal(),
     }
-    let as_raw = match child_style.align_self {
+    let as_raw = match cs.align_self {
         .Some(als) => als.to_align_items(),
         .None => AlignItems.normal(),
     }
     let justify_self = js_raw.resolve_self_relative(item_direction, direction, true)
     let align_self = as_raw.resolve_self_relative(item_direction, direction, false)
-    let overflow = child_style.overflow
-    let scrollbar_width = child_style.scrollbar_width
+    let overflow = cs.overflow
+    let scrollbar_width = cs.scrollbar_width
 
     let static_position = Point {
         x: AxisStaticPosition {
@@ -494,10 +498,10 @@ priv fn layout_oof_box(
         padding,
         margin: resolved_margin,
     }
-    tree_set_unrounded_layout(mut tree, candidate.node, layout)
+    tree_set_unrounded_layout(mut tree, candidate.node, layout.clone())
 
     OofBoxLayout {
-        layout,
+        layout: move layout,
         surfaced: move layout_output.oof_candidates,
         was_cached,
     }
@@ -556,21 +560,23 @@ priv fn perform_oof_layout(
     }
 }
 
-/// Runs the out-of-flow positioning pass for `node_id` after its container layout completes.
-pub fn compute_oof_layout(
+priv fn compute_oof_layout_at(
     mut tree: TaffyTree,
     node_id: NodeId,
+    at: u64,
     mut output: LayoutOutput,
 ) needs { LeafMeasure } {
     let .Some(area) = output.oof_positioning_area else { return }
     if output.oof_candidates.is_empty() {
-        tree_clear_hoisted_children(mut tree, node_id)
+        if !tree.nodes.values_view()[at].hoisted_children.is_empty() {
+            let vals = tree.nodes.values_mut()
+            vals[at].hoisted_children.clear()
+        }
         return
     }
-    let style = tree_style_cloned(tree, node_id)
-    let direction = style.direction
-    let claims = style.containing_block_claims()
-    let overflow = style.overflow
+    let direction = tree.nodes.values_view()[at].style.direction
+    let claims = tree.nodes.values_view()[at].style.containing_block_claims()
+    let overflow = tree.nodes.values_view()[at].style.overflow
 
     let candidates = std.mem.take(mut output.oof_candidates)
 
@@ -588,9 +594,20 @@ pub fn compute_oof_layout(
         mut hoisted,
         mut unclaimed,
     )
-    tree_clear_hoisted_children(mut tree, node_id)
+    let vals = tree.nodes.values_mut()
+    vals[at].hoisted_children.clear()
     for h in hoisted {
-        tree_push_hoisted_child(mut tree, node_id, h)
+        vals[at].hoisted_children.push(h)
     }
     output.oof_candidates = move unclaimed
+}
+
+/// Runs the out-of-flow positioning pass for `node_id` after its container layout completes.
+pub fn compute_oof_layout(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    mut output: LayoutOutput,
+) needs { LeafMeasure } {
+    let .Some(at) = tree.nodes.index_of(node_id.key) else { return }
+    compute_oof_layout_at(mut tree, node_id, at, mut output)
 }

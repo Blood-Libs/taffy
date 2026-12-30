@@ -156,6 +156,7 @@ priv fn opt_maybe_max(lhs: Option<f32>, rhs: Option<f32>) -> Option<f32> {
     }
 }
 
+@inline
 priv fn opt_maybe_clamp(val: Option<f32>, min_v: Option<f32>, max_v: Option<f32>) -> Option<f32> {
     match (val, min_v, max_v) {
         (.Some(b), .Some(mn), .Some(mx)) => .Some(b.min(mx).max(mn)),
@@ -224,6 +225,7 @@ priv fn f32_maybe_max(lhs: f32, rhs: Option<f32>) -> f32 {
     }
 }
 
+@inline
 priv fn f32_maybe_clamp(val: f32, min_v: Option<f32>, max_v: Option<f32>) -> f32 {
     match (min_v, max_v) {
         (.Some(mn), .Some(mx)) => val.min(mx).max(mn),
@@ -323,6 +325,7 @@ priv fn size_opt_unwrap_or(a: Size<Option<f32>>, fallback: Size<f32>) -> Size<f3
     }
 }
 
+@inline
 priv fn size_opt_or(a: Size<Option<f32>>, b: Size<Option<f32>>) -> Size<Option<f32>> {
     Size {
         width: if a.width is .Some(_) { a.width } else { b.width },
@@ -442,6 +445,7 @@ priv fn size_bool_set_abstract(s: Size<bool>, axis: AbstractAxis, val: bool) -> 
 // Rect<f32> and Rect<Option<f32>> helpers
 // ---------------------------------------------------------------------------
 
+@inline
 priv fn rect_f32_add(a: Rect<f32>, b: Rect<f32>) -> Rect<f32> {
     Rect {
         left: a.left + b.left,
@@ -451,14 +455,17 @@ priv fn rect_f32_add(a: Rect<f32>, b: Rect<f32>) -> Rect<f32> {
     }
 }
 
+@inline
 priv fn rect_f32_horizontal_sum(r: Rect<f32>) -> f32 {
     r.left + r.right
 }
 
+@inline
 priv fn rect_f32_vertical_sum(r: Rect<f32>) -> f32 {
     r.top + r.bottom
 }
 
+@inline
 priv fn rect_f32_sum_axes(r: Rect<f32>) -> Size<f32> {
     Size { width: r.left + r.right, height: r.top + r.bottom }
 }

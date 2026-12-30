@@ -2,6 +2,7 @@
 namespace taffy
 
 /// Computes the first baseline of a child box, accounting for scroll container clamping.
+@inline
 priv fn child_first_baseline(first_baseline: Option<f32>, height: f32, overflow_y: Overflow) -> Option<f32> {
     if overflow_y.is_scroll_container() {
         let base = first_baseline ?? height
@@ -12,6 +13,7 @@ priv fn child_first_baseline(first_baseline: Option<f32>, height: f32, overflow_
 }
 
 /// Resolves `safe`/`unsafe` fallback for self-level alignment (`align-self` / `justify-self`).
+@inline
 priv fn resolve_self_alignment_safety(alignment: AlignItems, overflows: bool) -> AlignItemsKeyword {
     if alignment.safety is .Safe && overflows {
         .Start
@@ -108,6 +110,7 @@ priv enum SizingKeywordResolution {
 }
 
 /// Resolves a sizing keyword on `Dimension` for one axis.
+@inline
 priv fn resolve_sizing_keyword(
     dim: Dimension,
     stretch_size: Option<f32>,

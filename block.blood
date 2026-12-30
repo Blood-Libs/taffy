@@ -43,7 +43,20 @@ pub fn compute_block_layout(
     inputs: LayoutInput,
     is_bfc_root: bool,
 ) -> LayoutOutput needs { LeafMeasure } {
-    let style = tree_style_cloned(tree, node_id)
+    let .Some(node_at) = tree.nodes.index_of(node_id.key) else {
+        return LayoutOutput.hidden()
+    }
+    compute_block_layout_at(mut tree, node_id, node_at, inputs, is_bfc_root)
+}
+
+priv fn compute_block_layout_at(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    node_at: u64,
+    inputs: LayoutInput,
+    is_bfc_root: bool,
+) -> LayoutOutput needs { LeafMeasure } {
+    let style = tree.nodes.values_view()[node_at].style
     let overflow = style.overflow
     let is_scroll_container = overflow.x.is_scroll_container() || overflow.y.is_scroll_container()
     let contain = style.contain
@@ -52,10 +65,14 @@ pub fn compute_block_layout(
         || !(style.align_content.keyword is .Normal)
         || contain.establishes_formatting_context()
 
+    let raw_padding = style.padding
+    let raw_border = style.border
+    let raw_margin = style.margin
     let aspect_ratio = style.aspect_ratio
-    let padding = rect_lp_resolve_or_zero(style.padding, inputs.parent_size.width)
-    let border = rect_lp_resolve_or_zero(style.border, inputs.parent_size.width)
-    let padding_border_size = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let padding = rect_lp_resolve_or_zero(raw_padding, inputs.parent_size.width)
+    let border = rect_lp_resolve_or_zero(raw_border, inputs.parent_size.width)
+    let padding_border = rect_f32_add(padding, border)
+    let padding_border_size = rect_f32_sum_axes(padding_border)
     let box_sizing_adjustment = if style.box_sizing is .ContentBox { padding_border_size } else { Size.zero() }
 
     let min_size = size_opt_maybe_add_f32(
@@ -66,15 +83,12 @@ pub fn compute_block_layout(
         size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, inputs.parent_size), aspect_ratio),
         box_sizing_adjustment,
     )
+    let resolved_style_size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
     let clamped_style_size = if inputs.sizing_mode is .InherentSize {
-        size_opt_maybe_clamp(
-            size_opt_maybe_add_f32(
-                size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, inputs.parent_size), aspect_ratio),
-                box_sizing_adjustment,
-            ),
-            min_size,
-            max_size,
-        )
+        size_opt_maybe_clamp(resolved_style_size, min_size, max_size)
     } else {
         Size.none()
     }
@@ -110,7 +124,46 @@ pub fn compute_block_layout(
         ..inputs
     }
     let effective_bfc_root = is_bfc_root || establishes_new_bfc
-    let output = compute_block_inner(mut tree, node_id, inner_inputs, effective_bfc_root)
+
+    let direction = style.direction
+    let sb_x = if overflow.y is .Scroll { style.scrollbar_width } else { 0.0 }
+    let sb_y = if overflow.x is .Scroll { style.scrollbar_width } else { 0.0 }
+    let scrollbar_gutter = match direction {
+        .Ltr => Rect { left: 0.0, right: sb_x, top: 0.0, bottom: sb_y },
+        .Rtl => Rect { left: sb_x, right: 0.0, top: 0.0, bottom: sb_y },
+    }
+    let content_box_inset = rect_f32_add(padding_border, scrollbar_gutter)
+    let is_block_display = style.display is .Block
+    let is_oof = style.position.is_out_of_flow()
+    let text_align = style.text_align
+    let align_content = style.align_content
+    let justify_items = style.justify_items.to_align_items()
+
+    let output = compute_block_inner(
+        mut tree,
+        node_at,
+        inner_inputs,
+        effective_bfc_root,
+        establishes_new_bfc,
+        is_block_display,
+        is_oof,
+        direction,
+        text_align,
+        align_content,
+        justify_items,
+        aspect_ratio,
+        raw_padding,
+        raw_border,
+        raw_margin,
+        padding,
+        border,
+        padding_border_size,
+        scrollbar_gutter,
+        content_box_inset,
+        resolved_style_size,
+        min_size,
+        max_size,
+    )
     if contain.suppresses_baseline() {
         output.baselines = Baselines.none()
     }
@@ -119,43 +172,29 @@ pub fn compute_block_layout(
 
 priv fn compute_block_inner(
     mut tree: TaffyTree,
-    node_id: NodeId,
+    node_at: u64,
     inputs: LayoutInput,
     is_bfc_root: bool,
+    establishes_new_bfc: bool,
+    is_block_display: bool,
+    is_oof: bool,
+    direction: Direction,
+    text_align: TextAlign,
+    align_content: AlignContent,
+    justify_items: AlignItems,
+    aspect_ratio: Option<f32>,
+    raw_padding: Rect<LengthPercentage>,
+    raw_border: Rect<LengthPercentage>,
+    raw_margin: Rect<LengthPercentageAuto>,
+    padding: Rect<f32>,
+    border: Rect<f32>,
+    padding_border_size: Size<f32>,
+    scrollbar_gutter: Rect<f32>,
+    content_box_inset: Rect<f32>,
+    size: Size<Option<f32>>,
+    min_size: Size<Option<f32>>,
+    max_size: Size<Option<f32>>,
 ) -> LayoutOutput needs { LeafMeasure } {
-    let style = tree_style_cloned(tree, node_id)
-    let raw_padding = style.padding
-    let raw_border = style.border
-    let raw_margin = style.margin
-    let aspect_ratio = style.aspect_ratio
-    let padding = rect_lp_resolve_or_zero(raw_padding, inputs.parent_size.width)
-    let border = rect_lp_resolve_or_zero(raw_border, inputs.parent_size.width)
-    let direction = style.direction
-
-    let sb_x = if style.overflow.y is .Scroll { style.scrollbar_width } else { 0.0 }
-    let sb_y = if style.overflow.x is .Scroll { style.scrollbar_width } else { 0.0 }
-    let scrollbar_gutter = match direction {
-        .Ltr => Rect { left: 0.0, right: sb_x, top: 0.0, bottom: sb_y },
-        .Rtl => Rect { left: sb_x, right: 0.0, top: 0.0, bottom: sb_y },
-    }
-    let padding_border = rect_f32_add(padding, border)
-    let padding_border_size = rect_f32_sum_axes(padding_border)
-    let content_box_inset = rect_f32_add(padding_border, scrollbar_gutter)
-    let box_sizing_adjustment = if style.box_sizing is .ContentBox { padding_border_size } else { Size.zero() }
-
-    let size = size_opt_maybe_add_f32(
-        size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, inputs.parent_size), aspect_ratio),
-        box_sizing_adjustment,
-    )
-    let min_size = size_opt_maybe_add_f32(
-        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, inputs.parent_size), aspect_ratio),
-        box_sizing_adjustment,
-    )
-    let max_size = size_opt_maybe_add_f32(
-        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, inputs.parent_size), aspect_ratio),
-        box_sizing_adjustment,
-    )
-
     let derived = size_opt_maybe_clamp(
         size_opt_apply_aspect_ratio(inputs.known_dimensions, aspect_ratio),
         min_size,
@@ -171,21 +210,15 @@ priv fn compute_block_inner(
         rect_f32_sum_axes(content_box_inset),
     )
 
-    let is_scroll_container = style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container()
-    let establishes_new_bfc = !(style.display is .Block)
-        || is_scroll_container
-        || !(style.align_content.keyword is .Normal)
-        || style.contain.establishes_formatting_context()
-
     let children_margins_adjoin_own_edges = Line {
         start: inputs.vertical_margins_are_collapsible.start
             && !establishes_new_bfc
-            && !style.position.is_out_of_flow()
+            && !is_oof
             && padding.top == 0.0
             && border.top == 0.0,
         end: inputs.vertical_margins_are_collapsible.end
             && !establishes_new_bfc
-            && !style.position.is_out_of_flow()
+            && !is_oof
             && padding.bottom == 0.0
             && border.bottom == 0.0,
     }
@@ -193,20 +226,19 @@ priv fn compute_block_inner(
         start: children_margins_adjoin_own_edges.start,
         end: children_margins_adjoin_own_edges.end && size.height is .None,
     }
-    let has_styles_preventing_collapse = !(style.display is .Block)
+    let has_styles_preventing_collapse = !is_block_display
         || is_bfc_root
         || establishes_new_bfc
-        || style.position.is_out_of_flow()
+        || is_oof
         || padding.top > 0.0
         || padding.bottom > 0.0
         || border.top > 0.0
         || border.bottom > 0.0
 
-    let text_align = style.text_align
-    let align_content = style.align_content
-    let justify_items = style.justify_items.to_align_items()
-
-    let items = generate_block_item_list(tree, node_id, container_content_box_size)
+    let gen = generate_block_item_list(tree, node_at, container_content_box_size)
+    let items = move gen.items
+    let has_hidden = gen.has_hidden
+    let has_oof = gen.has_oof
 
     let container_outer_width = match known_dimensions.width {
         .Some(w) => w,
@@ -335,47 +367,49 @@ priv fn compute_block_inner(
 
     for i in 0..items.len() {
         if items[i].final_layout is .Some(fl) {
-            tree_set_unrounded_layout(mut tree, items[i].node_id, fl)
+            tree_set_unrounded_layout(mut tree, items[i].node_id, fl.clone())
         }
     }
 
     let candidates: Vec<OofCandidate> = Vec.new()
-    for i in 0..items.len() {
-        if items[i].position.is_out_of_flow() {
-            let inline_area = Line {
-                start: resolved_content_box_inset.left,
-                end: container_outer_width - resolved_content_box_inset.right,
-            }
-            let block_area = Line {
-                start: items[i].static_position.y,
-                end: items[i].static_position.y,
-            }
-            let js_raw = match items[i].justify_self {
-                .Some(js) => js.to_align_items(),
-                .None => justify_items,
-            }
-            let as_raw = match items[i].align_self {
-                .Some(als) => als.to_align_items(),
-                .None => AlignItems.normal(),
-            }
-            let js = js_raw.resolve_self_relative(items[i].direction, direction, true)
-            let als = as_raw.resolve_self_relative(items[i].direction, direction, false)
-            candidates.push(OofCandidate {
-                node: items[i].node_id,
-                order: items[i].order,
-                position: items[i].position,
-                static_position: Point {
-                    x: AxisStaticPosition.from_alignment(js, inline_area, direction.is_rtl()),
-                    y: AxisStaticPosition.from_alignment(als, block_area, false),
-                },
-            })
-        } else if !items[i].oof_candidates.is_empty() {
-            let bubbled = items[i].oof_candidates.clone()
-            if items[i].final_layout is .Some(fl) {
-                translate_oof_candidates(mut bubbled, fl.location)
-            }
-            for c in bubbled {
-                candidates.push(c)
+    if has_oof || inflow_res.has_bubbled_oof {
+        for i in 0..items.len() {
+            if items[i].position.is_out_of_flow() {
+                let inline_area = Line {
+                    start: resolved_content_box_inset.left,
+                    end: container_outer_width - resolved_content_box_inset.right,
+                }
+                let block_area = Line {
+                    start: items[i].static_position.y,
+                    end: items[i].static_position.y,
+                }
+                let js_raw = match items[i].justify_self {
+                    .Some(js) => js.to_align_items(),
+                    .None => justify_items,
+                }
+                let as_raw = match items[i].align_self {
+                    .Some(als) => als.to_align_items(),
+                    .None => AlignItems.normal(),
+                }
+                let js = js_raw.resolve_self_relative(items[i].direction, direction, true)
+                let als = as_raw.resolve_self_relative(items[i].direction, direction, false)
+                candidates.push(OofCandidate {
+                    node: items[i].node_id,
+                    order: items[i].order,
+                    position: items[i].position,
+                    static_position: Point {
+                        x: AxisStaticPosition.from_alignment(js, inline_area, direction.is_rtl()),
+                        y: AxisStaticPosition.from_alignment(als, block_area, false),
+                    },
+                })
+            } else if !items[i].oof_candidates.is_empty() {
+                let bubbled = std.mem.take(mut items[i].oof_candidates)
+                if items[i].final_layout is .Some(fl) {
+                    translate_oof_candidates(mut bubbled, fl.location)
+                }
+                for c in bubbled {
+                    candidates.push(c)
+                }
             }
         }
     }
@@ -386,38 +420,54 @@ priv fn compute_block_inner(
     output.oof_candidates = move candidates
     output.oof_positioning_area = .Some(OofPositioningArea { size: abs_area_size, offset: abs_area_offset })
 
-    let child_len = tree_child_count(tree, node_id)
-    for ord in 0..child_len {
-        let child = tree_child_id(tree, node_id, ord)
-        if tree_node_display(tree, child) is .None {
-            tree_set_unrounded_layout(mut tree, child, Layout.with_order(ord.to_u32()))
-            let _ = perform_child_layout(
-                mut tree,
-                child,
-                Size.none(),
-                Size.none(),
-                AvailableSpace.size_max_content(),
-                .InherentSize,
-                Line.both_false(),
-            )
+    if has_hidden {
+        let child_len = tree.nodes.values_view()[node_at].children.len()
+        for ord in 0..child_len {
+            let child = tree.nodes.values_view()[node_at].children[ord]
+            if tree_node_display(tree, child) is .None {
+                tree_set_unrounded_layout(mut tree, child, Layout.with_order(ord.to_u32()))
+                let _ = perform_child_layout(
+                    mut tree,
+                    child,
+                    Size.none(),
+                    Size.none(),
+                    AvailableSpace.size_max_content(),
+                    .InherentSize,
+                    Line.both_false(),
+                )
+            }
         }
     }
 
     output
 }
 
+priv struct BlockItemsResult {
+    items: Vec<BlockItem>
+    has_hidden: bool
+    has_oof: bool
+}
+
 priv fn generate_block_item_list(
     tree: TaffyTree,
-    node: NodeId,
+    node_at: u64,
     node_inner_size: Size<Option<f32>>,
-) -> Vec<BlockItem> {
-    let items: Vec<BlockItem> = Vec.new()
-    let kids = tree_children_cloned(tree, node)
+) -> BlockItemsResult {
+    let nodes = tree.nodes.values_view()
+    let kids = nodes[node_at].children.view_of()
+    let items: Vec<BlockItem> = Vec.with_capacity(kids.len())
+    let has_hidden = false
+    let has_oof = false
     let order: u32 = 0
     for child_id in kids {
-        let child_style = tree_style_cloned(tree, child_id)
+        let .Some(child_at) = tree.nodes.index_of(child_id.key) else { continue }
+        let child_style = nodes[child_at].style
         if child_style.display is .None {
+            has_hidden = true
             continue
+        }
+        if child_style.position.is_out_of_flow() {
+            has_oof = true
         }
         let aspect_ratio = child_style.aspect_ratio
         let padding = rect_lp_resolve_or_zero(child_style.padding, node_inner_size.width)
@@ -487,7 +537,7 @@ priv fn generate_block_item_list(
         })
         order = order + 1
     }
-    items
+    BlockItemsResult { items: move items, has_hidden, has_oof }
 }
 
 priv fn resolve_block_stretch_height(
@@ -655,6 +705,7 @@ priv struct BlockInFlowResult {
     first_child_top_margin_set: CollapsibleMarginSet
     last_child_bottom_margin_set: CollapsibleMarginSet
     first_baseline: Option<f32>
+    has_bubbled_oof: bool
 }
 
 priv fn perform_block_in_flow_children(
@@ -684,6 +735,7 @@ priv fn perform_block_in_flow_children(
     let active_collapsible_margin_set = CollapsibleMarginSet.zero()
     let is_collapsing_with_first_margin_set = true
     let first_baseline: Option<f32> = .None
+    let has_bubbled_oof = false
 
     for i in 0..items.len() {
         if items[i].position.is_out_of_flow() {
@@ -695,20 +747,26 @@ priv fn perform_block_in_flow_children(
             continue
         }
 
-        let item = items[i].clone()
-        let item_margin = rect_lpa_maybe_resolve_single(item.margin, .Some(container_inner_width))
+        let item_node_id = items[i].node_id
+        let item_order = items[i].order
+        let item_is_in_same_bfc = items[i].is_in_same_bfc
+        let item_overflow = items[i].overflow
+        let item_scrollbar_width = items[i].scrollbar_width
+        let item_border = items[i].border
+        let item_padding = items[i].padding
+        let item_margin = rect_lpa_maybe_resolve_single(items[i].margin, .Some(container_inner_width))
         let item_non_auto_margin = rect_opt_unwrap_or_zero(item_margin)
         let item_non_auto_x_margin_sum = rect_f32_horizontal_sum(item_non_auto_margin)
         let scrollbar_size = Size {
-            width: if item.overflow.y is .Scroll { item.scrollbar_width } else { 0.0 },
-            height: if item.overflow.x is .Scroll { item.scrollbar_width } else { 0.0 },
+            width: if item_overflow.y is .Scroll { item_scrollbar_width } else { 0.0 },
+            height: if item_overflow.x is .Scroll { item_scrollbar_width } else { 0.0 },
         }
 
-        let js_raw = match item.justify_self {
+        let js_raw = match items[i].justify_self {
             .Some(js) => js.to_align_items(),
             .None => justify_items,
         }
-        let justify_self = js_raw.resolve_self_relative(item.direction, direction, true)
+        let justify_self = js_raw.resolve_self_relative(items[i].direction, direction, true)
         let is_stretch = justify_self.keyword is .Stretch
         let non_stretch_js: Option<AlignItems> = match justify_self.keyword {
             .Normal | .Stretch => .None,
@@ -718,7 +776,7 @@ priv fn perform_block_in_flow_children(
         let stretch_width = (container_inner_width - item_non_auto_x_margin_sum).max(0.0)
         let item_kd = block_item_known_dimensions(
             mut tree,
-            item,
+            items[i],
             stretch_width,
             container_inner_width,
             container_pct_res_height,
@@ -736,11 +794,11 @@ priv fn perform_block_in_flow_children(
             known_dimensions_are_definite: Size { width: true, height: true },
             parent_size,
             available_space: Size { width: .Definite(stretch_width), height: .MaxContent },
-            vertical_margins_are_collapsible: if item.is_in_same_bfc { Line.both_true() } else { Line.both_false() },
+            vertical_margins_are_collapsible: if item_is_in_same_bfc { Line.both_true() } else { Line.both_false() },
         }
 
         let y_margin_offset: f32 = 0.0
-        if !item.is_in_same_bfc {
+        if !item_is_in_same_bfc {
             if !is_collapsing_with_first_margin_set || !own_margins_collapse_with_children.start {
                 y_margin_offset = active_collapsible_margin_set
                     .collapse_with_margin(item_non_auto_margin.top)
@@ -748,12 +806,15 @@ priv fn perform_block_in_flow_children(
             }
         }
 
-        let item_layout = if item.is_in_same_bfc {
-            compute_block_child_layout(mut tree, item.node_id, item_inputs, false)
+        let item_layout = if item_is_in_same_bfc {
+            compute_block_child_layout(mut tree, item_node_id, item_inputs, false)
         } else {
-            compute_child_layout(mut tree, item.node_id, item_inputs)
+            compute_child_layout(mut tree, item_node_id, item_inputs)
         }
-        items[i].oof_candidates = move item_layout.oof_candidates
+        if !item_layout.oof_candidates.is_empty() {
+            has_bubbled_oof = true
+            items[i].oof_candidates = move item_layout.oof_candidates
+        }
         let final_size = item_layout.size
 
         let top_margin_set = item_layout.top_margin.collapse_with_margin(item_margin.top ?? 0.0)
@@ -770,9 +831,9 @@ priv fn perform_block_in_flow_children(
             bottom: item_margin.bottom ?? 0.0,
         }
 
-        let inset_offset = resolve_block_relative_offset(item, parent_size, direction)
+        let inset_offset = resolve_block_relative_offset(items[i], parent_size, direction)
 
-        if item.is_in_same_bfc
+        if item_is_in_same_bfc
             && (!is_collapsing_with_first_margin_set || !own_margins_collapse_with_children.start)
         {
             y_margin_offset = active_collapsible_margin_set.collapse_with_set(top_margin_set).resolve()
@@ -814,19 +875,19 @@ priv fn perform_block_in_flow_children(
         }
 
         if first_baseline is .None {
-            if child_first_baseline(item_layout.baselines.first, final_size.height, item.overflow.y) is .Some(cb) {
+            if child_first_baseline(item_layout.baselines.first, final_size.height, item_overflow.y) is .Some(cb) {
                 first_baseline = .Some(location.y - inset_offset.y + cb)
             }
         }
 
         items[i].final_layout = .Some(Layout {
-            order: item.order,
+            order: item_order,
             location,
             size: final_size,
             content_size: item_layout.content_size,
             scrollbar_size,
-            border: item.border,
-            padding: item.padding,
+            border: item_border,
+            padding: item_padding,
             margin: resolved_margin,
         })
 
@@ -874,5 +935,6 @@ priv fn perform_block_in_flow_children(
         first_child_top_margin_set,
         last_child_bottom_margin_set,
         first_baseline,
+        has_bubbled_oof,
     }
 }

@@ -1,0 +1,234 @@
+/// Regression tests for v0.2.0 performance fast paths:
+/// inline LayoutCache eviction, zero-measure leaf fast path, zero-clone Flex/Block/Grid,
+/// append-only Grid cell matrix expansion, span-1 track sizing, and slot-indexed rounding.
+namespace taffy
+
+test "taffy_inline_cache_eviction_mode_switch_and_clear" {
+    let cache = LayoutCache.new()
+    assert cache.is_empty()
+    assert cache.clear() is .AlreadyEmpty
+
+    // Fill 12 distinct ComputeSize entries (exceeds inline capacity 9, exercises clock eviction)
+    for i in 0u64..12u64 {
+        let w = (i + 1).to_f32() * 10.0
+        let inp = LayoutInput {
+            run_mode: .ComputeSize,
+            sizing_mode: .InherentSize,
+            axis: .Horizontal,
+            known_dimensions: Size.none(),
+            known_dimensions_are_definite: Size { width: true, height: true },
+            parent_size: Size { width: .Some(w), height: .None },
+            available_space: Size { width: .Definite(w), height: .MaxContent },
+            vertical_margins_are_collapsible: Line.both_false(),
+        }
+        cache.store(inp, LayoutOutput.from_outer_size(Size { width: w, height: 20.0 }))
+    }
+    assert !cache.is_empty()
+
+    // Most recent entry (i=11, w=120) must still hit
+    let latest_inp = LayoutInput {
+        run_mode: .ComputeSize,
+        sizing_mode: .InherentSize,
+        axis: .Horizontal,
+        known_dimensions: Size.none(),
+        known_dimensions_are_definite: Size { width: true, height: true },
+        parent_size: Size { width: .Some(120.0), height: .None },
+        available_space: Size { width: .Definite(120.0), height: .MaxContent },
+        vertical_margins_are_collapsible: Line.both_false(),
+    }
+    let .Some(hit) = cache.get(latest_inp) else {
+        assert false
+        return
+    }
+    assert_f32_near(hit.size.width, 120.0)
+
+    // PerformLayout entry coexists and hits
+    let final_inp = LayoutInput {
+        run_mode: .PerformLayout,
+        sizing_mode: .InherentSize,
+        axis: .Both,
+        known_dimensions: Size { width: .Some(120.0), height: .Some(40.0) },
+        known_dimensions_are_definite: Size { width: true, height: true },
+        parent_size: Size { width: .Some(200.0), height: .Some(100.0) },
+        available_space: Size { width: .Definite(200.0), height: .Definite(100.0) },
+        vertical_margins_are_collapsible: Line.both_false(),
+    }
+    cache.store(final_inp, LayoutOutput.from_outer_size(Size { width: 120.0, height: 40.0 }))
+    assert cache.get(final_inp) is .Some(_)
+
+    // Mode switch (.ContentSize) must miss and reset on store
+    let other_mode_inp = LayoutInput {
+        run_mode: .ComputeSize,
+        sizing_mode: .ContentSize,
+        axis: .Horizontal,
+        known_dimensions: Size.none(),
+        known_dimensions_are_definite: Size { width: true, height: true },
+        parent_size: Size { width: .Some(120.0), height: .None },
+        available_space: Size { width: .Definite(120.0), height: .MaxContent },
+        vertical_margins_are_collapsible: Line.both_false(),
+    }
+    assert cache.get(other_mode_inp) is .None
+    cache.store(other_mode_inp, LayoutOutput.from_outer_size(Size { width: 55.0, height: 15.0 }))
+    assert cache.get(latest_inp) is .None
+    assert cache.get(other_mode_inp) is .Some(_)
+
+    assert cache.clear() is .Cleared
+    assert cache.is_empty()
+    assert cache.clear() is .AlreadyEmpty
+}
+
+test "taffy_zero_measure_leaf_dirty_and_invalidation" {
+    let tree = TaffyTree.new()
+    let leaf = tree.new_leaf(Style {
+        size: Size { width: .Length(30.0), height: .Length(12.0) },
+        ..Style.default()
+    })
+    let root = tree.new_with_children(
+        Style { display: .Flex, ..Style.default() },
+        [leaf],
+    )?
+    assert tree.dirty(leaf)?
+    assert tree.dirty(root)?
+
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+    assert !tree.dirty(leaf)?
+    assert !tree.dirty(root)?
+    assert_layout(tree, root, 0.0, 0.0, 30.0, 12.0)?
+
+    // Mutating leaf style must propagate dirty flag to root through leaf's cache flag
+    tree.set_style(
+        leaf,
+        Style { size: Size { width: .Length(80.0), height: .Length(24.0) }, ..Style.default() },
+    )?
+    assert tree.dirty(leaf)?
+    assert tree.dirty(root)?
+
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+    assert_layout(tree, root, 0.0, 0.0, 80.0, 24.0)?
+    assert_layout(tree, leaf, 0.0, 0.0, 80.0, 24.0)?
+}
+
+test "taffy_flex_oof_hidden_baseline_and_add_child_fastpaths" {
+    let tree = TaffyTree.new()
+    let item1 = tree.new_leaf(Style {
+        size: Size { width: .Length(40.0), height: .Length(20.0) },
+        flex_grow: 1.0,
+        ..Style.default()
+    })
+    let hidden = tree.new_leaf(Style {
+        display: .None,
+        size: Size { width: .Length(100.0), height: .Length(100.0) },
+        ..Style.default()
+    })
+    let abs_child = tree.new_leaf(Style {
+        position: .Absolute,
+        inset: Rect { left: .Length(5.0), top: .Length(7.0), right: .Auto, bottom: .Auto },
+        size: Size { width: .Length(15.0), height: .Length(10.0) },
+        ..Style.default()
+    })
+    let root = tree.new_with_children(
+        Style {
+            display: .Flex,
+            position: .Relative,
+            size: Size { width: .Length(100.0), height: .Length(50.0) },
+            ..Style.default()
+        },
+        [item1, hidden],
+    )?
+    tree.add_child(root, abs_child)?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+
+    assert_layout(tree, root, 0.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, item1, 0.0, 0.0, 100.0, 20.0)?
+    assert_layout(tree, hidden, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, abs_child, 5.0, 7.0, 15.0, 10.0)?
+}
+
+test "taffy_grid_auto_row_expansion_and_mixed_spans" {
+    // 20 auto-placed items in a 3-column grid exercises append-only matrix row expansion
+    // plus span-1 and multi-span intrinsic track sizing.
+    let tree = TaffyTree.new()
+    let kids: Vec<NodeId> = Vec.with_capacity(20)
+    for i in 0u64..20u64 {
+        let col_span = if i % 5 == 0 {
+            Line { start: GridPlacement.Span(2u16), end: GridPlacement.Auto }
+        } else {
+            GridPlacement.line_auto()
+        }
+        let h = if i % 2 == 0 { 20.0 } else { 30.0 }
+        let kid = tree.new_leaf(Style {
+            size: Size { width: .Auto, height: .Length(h) },
+            grid_column: col_span,
+            ..Style.default()
+        })
+        kids.push(kid)
+    }
+    let root = tree.new_with_children(
+        Style {
+            display: .Grid,
+            size: Size { width: .Length(320.0), height: .Auto },
+            gap: Size { width: .Length(10.0), height: .Length(5.0) },
+            grid_template_columns: [
+                GridTemplateComponent.single(TrackSizingFunction.fr(1.0)),
+                GridTemplateComponent.single(TrackSizingFunction.fr(1.0)),
+                GridTemplateComponent.single(TrackSizingFunction.fr(1.0)),
+            ],
+            ..Style.default()
+        },
+        kids.view_of(),
+    )?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+
+    let rl = tree.layout(root)?
+    assert_f32_near(rl.size.width, 320.0)
+    // First item spans 2 of 3 columns (each 100px + 10px gap = 210px)
+    let k0 = tree.layout(kids[0])?
+    assert_f32_near(k0.location.x, 0.0)
+    assert_f32_near(k0.location.y, 0.0)
+    assert_f32_near(k0.size.width, 210.0)
+    assert_f32_near(k0.size.height, 20.0)
+    // Second item lands in col 3 (x = 220px, width = 100px)
+    let k1 = tree.layout(kids[1])?
+    assert_f32_near(k1.location.x, 220.0)
+    assert_f32_near(k1.location.y, 0.0)
+    assert_f32_near(k1.size.width, 100.0)
+    assert_f32_near(k1.size.height, 30.0)
+    // Row 1 height is max(20, 30) = 30, plus 5px row gap -> item 2 starts at y = 35
+    let k2 = tree.layout(kids[2])?
+    assert_f32_near(k2.location.x, 0.0)
+    assert_f32_near(k2.location.y, 35.0)
+}
+
+test "taffy_block_oof_and_hidden_fastpath_regression" {
+    let tree = TaffyTree.new()
+    let flow = tree.new_leaf(Style {
+        size: Size { width: .Length(60.0), height: .Length(25.0) },
+        margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) },
+        ..Style.default()
+    })
+    let hidden = tree.new_leaf(Style {
+        display: .None,
+        size: Size { width: .Length(50.0), height: .Length(50.0) },
+        ..Style.default()
+    })
+    let abs = tree.new_leaf(Style {
+        position: .Absolute,
+        inset: Rect { left: .Auto, right: .Length(4.0), top: .Auto, bottom: .Length(6.0) },
+        size: Size { width: .Length(20.0), height: .Length(12.0) },
+        ..Style.default()
+    })
+    let root = tree.new_with_children(
+        Style {
+            display: .FlowRoot,
+            position: .Relative,
+            size: Size { width: .Length(100.0), height: .Length(80.0) },
+            ..Style.default()
+        },
+        [flow, hidden, abs],
+    )?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+
+    assert_layout(tree, flow, 0.0, 10.0, 60.0, 25.0)?
+    assert_layout(tree, hidden, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, abs, 76.0, 62.0, 20.0, 12.0)?
+}

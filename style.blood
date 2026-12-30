@@ -371,6 +371,7 @@ pub fn Size.auto_lpa() -> Size<LengthPercentageAuto> {
     Size { width: .Auto, height: .Auto }
 }
 
+@inline
 priv fn rect_lp_resolve_or_zero(r: Rect<LengthPercentage>, context: Option<f32>) -> Rect<f32> {
     Rect {
         left: r.left.resolve_or_zero(context),
@@ -380,6 +381,7 @@ priv fn rect_lp_resolve_or_zero(r: Rect<LengthPercentage>, context: Option<f32>)
     }
 }
 
+@inline
 priv fn rect_lpa_resolve_or_zero(r: Rect<LengthPercentageAuto>, context: Option<f32>) -> Rect<f32> {
     Rect {
         left: r.left.resolve_or_zero(context),
@@ -407,6 +409,7 @@ priv fn rect_lpa_maybe_resolve_single(r: Rect<LengthPercentageAuto>, context: Op
     }
 }
 
+@inline
 priv fn size_dim_maybe_resolve(s: Size<Dimension>, context: Size<Option<f32>>) -> Size<Option<f32>> {
     Size {
         width: s.width.maybe_resolve(context.width),
@@ -414,6 +417,7 @@ priv fn size_dim_maybe_resolve(s: Size<Dimension>, context: Size<Option<f32>>) -
     }
 }
 
+@inline
 priv fn size_lpa_maybe_resolve(s: Size<LengthPercentageAuto>, context: Size<Option<f32>>) -> Size<Option<f32>> {
     Size {
         width: s.width.maybe_resolve(context.width),

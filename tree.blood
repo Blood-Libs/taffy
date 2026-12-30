@@ -91,6 +91,7 @@ priv fn node_data_new(move style: Style, move children: Vec<NodeId>) -> NodeData
 pub struct TaffyTree {
     priv nodes: std.SlotMap<NodeData>
     priv use_rounding: bool
+    priv has_custom_measure: bool
 }
 
 /// Creates a new empty `TaffyTree` with pixel rounding enabled.
@@ -98,6 +99,7 @@ pub fn TaffyTree.new() -> TaffyTree {
     TaffyTree {
         nodes: std.SlotMap.new<NodeData>(),
         use_rounding: true,
+        has_custom_measure: false,
     }
 }
 
@@ -106,6 +108,7 @@ pub fn TaffyTree.with_capacity(capacity: u64) -> TaffyTree {
     TaffyTree {
         nodes: std.SlotMap.with_capacity<NodeData>(capacity),
         use_rounding: true,
+        has_custom_measure: false,
     }
 }
 
@@ -146,24 +149,21 @@ pub fn TaffyTree.new_with_children(
     move style: Style,
     children: [NodeId],
 ) -> NodeId fails { TaffyError } {
+    let child_vec: Vec<NodeId> = Vec.with_capacity(children.len())
     for child in children {
         if !tree.nodes.contains(child.key) {
             fail .InvalidNode(child.raw())
         }
-    }
-    let child_vec: Vec<NodeId> = Vec.with_capacity(children.len())
-    for child in children {
         child_vec.push(child)
     }
     let key = tree.nodes.insert(node_data_new(move style, move child_vec))
     let parent_id = NodeId { key }
     for child in children {
-        try {
-            tree.nodes.update(child.key, |mut n: NodeData| -> () {
-                n.parent = .Some(parent_id)
-            })?
-        } catch {
-            std.NotFound {} => fail .InvalidNode(child.raw()),
+        if tree.nodes.index_of(child.key) is .Some(at) {
+            let vals = tree.nodes.values_mut()
+            vals[at].parent = .Some(parent_id)
+        } else {
+            fail .InvalidNode(child.raw())
         }
     }
     parent_id
@@ -171,26 +171,15 @@ pub fn TaffyTree.new_with_children(
 
 /// Appends a child to `parent` and marks `parent` dirty.
 pub fn TaffyTree.add_child(mut tree: TaffyTree, parent: NodeId, child: NodeId) fails { TaffyError } {
-    if !tree.nodes.contains(parent.key) {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
         fail .InvalidNode(parent.raw())
     }
-    if !tree.nodes.contains(child.key) {
+    let .Some(child_at) = tree.nodes.index_of(child.key) else {
         fail .InvalidNode(child.raw())
     }
-    try {
-        tree.nodes.update(child.key, |mut n: NodeData| -> () {
-            n.parent = .Some(parent)
-        })?
-    } catch {
-        std.NotFound {} => fail .InvalidNode(child.raw()),
-    }
-    try {
-        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
-            n.children.push(child)
-        })?
-    } catch {
-        std.NotFound {} => fail .InvalidNode(parent.raw()),
-    }
+    let vals = tree.nodes.values_mut()
+    vals[child_at].parent = .Some(parent)
+    vals[parent_at].children.push(child)
     tree.mark_dirty(parent)?
 }
 
@@ -486,36 +475,29 @@ pub fn TaffyTree.style(tree: TaffyTree, node: NodeId) -> Style fails { TaffyErro
 
 /// Updates `node`'s `Style` and marks `node` and its ancestors dirty.
 pub fn TaffyTree.set_style(mut tree: TaffyTree, node: NodeId, style: Style) fails { TaffyError } {
-    try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.style = style.clone()
-        })?
-    } catch {
-        std.NotFound {} => fail .InvalidNode(node.raw()),
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
     }
+    let vals = tree.nodes.values_mut()
+    vals[at].style = style.clone()
     tree.mark_dirty(node)?
 }
 
 /// Marks `node` and its ancestor chain dirty by clearing their layout caches.
 pub fn TaffyTree.mark_dirty(mut tree: TaffyTree, node: NodeId) fails { TaffyError } {
-    if !tree.nodes.contains(node.key) {
+    let .Some(first_at) = tree.nodes.index_of(node.key) else {
         fail .InvalidNode(node.raw())
     }
-    let current: Option<NodeId> = .Some(node)
+    let vals = tree.nodes.values_mut()
+    let cleared = vals[first_at].cache.clear()
+    let current: Option<NodeId> = if cleared is .Cleared { vals[first_at].parent } else { .None }
     while current is .Some(id) {
-        let cleared: ClearState = .AlreadyEmpty
-        let next_parent: Option<NodeId> = .None
-        try {
-            tree.nodes.update(id.key, |mut n: NodeData| -> () {
-                cleared = n.cache.clear()
-                next_parent = n.parent
-            })?
-        } catch {
-            std.NotFound {} => break,
-        }
-        match cleared {
-            .Cleared => { current = next_parent },
-            .AlreadyEmpty => break,
+        let .Some(at) = tree.nodes.index_of(id.key) else { break }
+        let vs = tree.nodes.values_mut()
+        if vs[at].cache.clear() is .Cleared {
+            current = vs[at].parent
+        } else {
+            break
         }
     }
 }
@@ -556,26 +538,6 @@ pub fn TaffyTree.detailed_grid_info(tree: TaffyTree, node: NodeId) -> Option<Det
 // Internal unchecked tree accessors (used by layout algorithms on valid nodes)
 // ---------------------------------------------------------------------------
 
-priv fn tree_child_count(tree: TaffyTree, node: NodeId) -> u64 {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return 0 }
-    tree.nodes.values_view()[at].children.len()
-}
-
-priv fn tree_child_id(tree: TaffyTree, node: NodeId, index: u64) -> NodeId {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return node }
-    tree.nodes.values_view()[at].children[index]
-}
-
-priv fn tree_children_cloned(tree: TaffyTree, node: NodeId) -> Vec<NodeId> {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return Vec.new() }
-    tree.nodes.values_view()[at].children.clone()
-}
-
-priv fn tree_style_cloned(tree: TaffyTree, node: NodeId) -> Style {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return Style.default() }
-    tree.nodes.values_view()[at].style.clone()
-}
-
 priv fn tree_node_display(tree: TaffyTree, node: NodeId) -> Display {
     let .Some(at) = tree.nodes.index_of(node.key) else { return .Block }
     tree.nodes.values_view()[at].style.display
@@ -586,95 +548,41 @@ priv fn tree_node_position(tree: TaffyTree, node: NodeId) -> Position {
     tree.nodes.values_view()[at].style.position
 }
 
-priv fn tree_set_unrounded_layout(mut tree: TaffyTree, node: NodeId, layout: Layout) {
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.unrounded_layout = layout.clone()
-            n.final_layout = layout.clone()
-            n.has_new_layout = true
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
-    }
+@inline
+priv fn tree_set_unrounded_layout_at(mut tree: TaffyTree, at: u64, move layout: Layout) {
+    let vals = tree.nodes.values_mut()
+    vals[at].final_layout = layout.clone()
+    vals[at].unrounded_layout = move layout
+    vals[at].has_new_layout = true
 }
 
-priv fn tree_get_unrounded_layout(tree: TaffyTree, node: NodeId) -> Layout {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return Layout.new() }
-    tree.nodes.values_view()[at].unrounded_layout.clone()
-}
-
-priv fn tree_set_final_layout(mut tree: TaffyTree, node: NodeId, layout: Layout) {
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.final_layout = layout.clone()
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
-    }
-}
-
-priv fn tree_clear_hoisted_children(mut tree: TaffyTree, node: NodeId) {
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.hoisted_children.clear()
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
+priv fn tree_set_unrounded_layout(mut tree: TaffyTree, node: NodeId, move layout: Layout) {
+    if tree.nodes.index_of(node.key) is .Some(at) {
+        tree_set_unrounded_layout_at(mut tree, at, move layout)
     }
 }
 
 priv fn tree_push_hoisted_child(mut tree: TaffyTree, cb_node: NodeId, child: NodeId) {
-    let _ = try {
-        tree.nodes.update(cb_node.key, |mut n: NodeData| -> () {
-            n.hoisted_children.push(child)
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
+    if tree.nodes.index_of(cb_node.key) is .Some(at) {
+        let vals = tree.nodes.values_mut()
+        vals[at].hoisted_children.push(child)
     }
 }
 
-priv fn tree_hoisted_children_cloned(tree: TaffyTree, node: NodeId) -> Vec<NodeId> {
-    let .Some(at) = tree.nodes.index_of(node.key) else { return Vec.new() }
-    tree.nodes.values_view()[at].hoisted_children.clone()
-}
-
-priv fn tree_set_detailed_grid_info(mut tree: TaffyTree, node: NodeId, info: Option<DetailedGridInfo>) {
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.detailed_grid_info = info.clone()
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
+priv fn tree_set_detailed_grid_info(mut tree: TaffyTree, node: NodeId, move info: Option<DetailedGridInfo>) {
+    if tree.nodes.index_of(node.key) is .Some(at) {
+        let vals = tree.nodes.values_mut()
+        vals[at].detailed_grid_info = move info
     }
 }
 
 priv fn tree_cache_get(mut tree: TaffyTree, node: NodeId, input: LayoutInput) -> Option<LayoutOutput> {
-    let result: Option<LayoutOutput> = .None
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            result = n.cache.get(input)
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
+    let .Some(at) = tree.nodes.index_of(node.key) else { return .None }
+    if tree.nodes.values_view()[at].cache.is_empty_flag {
+        return .None
     }
-    result
-}
-
-priv fn tree_cache_store(mut tree: TaffyTree, node: NodeId, input: LayoutInput, output: LayoutOutput) {
-    let _ = try {
-        tree.nodes.update(node.key, |mut n: NodeData| -> () {
-            n.cache.store(input, output.clone())
-        })?
-        true
-    } catch {
-        std.NotFound {} => false,
-    }
+    let vals = tree.nodes.values_mut()
+    vals[at].cache.get(input)
 }
 
 // ---------------------------------------------------------------------------
@@ -683,10 +591,17 @@ priv fn tree_cache_store(mut tree: TaffyTree, node: NodeId, input: LayoutInput, 
 
 /// Sets layout to zero for `node` and recursively all descendants (`display: none`).
 pub fn compute_hidden_layout(mut tree: TaffyTree, node: NodeId) -> LayoutOutput {
-    tree_set_unrounded_layout(mut tree, node, Layout.new())
-    tree_clear_hoisted_children(mut tree, node)
-    let kids = tree_children_cloned(tree, node)
-    for child in kids {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return LayoutOutput.hidden() }
+    let vals = tree.nodes.values_mut()
+    vals[at].unrounded_layout = Layout.new()
+    vals[at].final_layout = Layout.new()
+    vals[at].has_new_layout = true
+    if !vals[at].hoisted_children.is_empty() {
+        vals[at].hoisted_children.clear()
+    }
+    let kid_count = tree.nodes.values_view()[at].children.len()
+    for i in 0..kid_count {
+        let child = tree.nodes.values_view()[at].children[i]
         let _ = compute_hidden_layout(mut tree, child)
     }
     LayoutOutput.hidden()
@@ -694,47 +609,73 @@ pub fn compute_hidden_layout(mut tree: TaffyTree, node: NodeId) -> LayoutOutput 
 
 /// Rounds layout coordinates and sizes cumulatively so adjacent boxes have no 1px gaps.
 pub fn round_layout(mut tree: TaffyTree, root: NodeId) {
-    round_layout_inner(mut tree, root, 0.0, 0.0)
+    if tree.nodes.index_of(root.key) is .Some(at) {
+        round_layout_at(mut tree, at, 0.0, 0.0)
+    }
 }
 
-priv fn round_layout_inner(mut tree: TaffyTree, node_id: NodeId, cumulative_x: f32, cumulative_y: f32) {
-    let unrounded = tree_get_unrounded_layout(tree, node_id)
-    let mut_layout = unrounded
+priv fn round_layout_at(mut tree: TaffyTree, at: u64, cumulative_x: f32, cumulative_y: f32) {
+    let unrounded: view Layout = tree.nodes.values_view()[at].unrounded_layout
 
     let next_cum_x = cumulative_x + unrounded.location.x
     let next_cum_y = cumulative_y + unrounded.location.y
+    let cum_x_r = next_cum_x.round()
+    let cum_y_r = next_cum_y.round()
+    let right_x = next_cum_x + unrounded.size.width
+    let bottom_y = next_cum_y + unrounded.size.height
+    let right_x_r = right_x.round()
+    let bottom_y_r = bottom_y.round()
 
-    mut_layout.location.x = unrounded.location.x.round()
-    mut_layout.location.y = unrounded.location.y.round()
-    mut_layout.size.width = (next_cum_x + unrounded.size.width).round() - next_cum_x.round()
-    mut_layout.size.height = (next_cum_y + unrounded.size.height).round() - next_cum_y.round()
-    mut_layout.scrollbar_size.width = unrounded.scrollbar_size.width.round()
-    mut_layout.scrollbar_size.height = unrounded.scrollbar_size.height.round()
-    mut_layout.border.left = (next_cum_x + unrounded.border.left).round() - next_cum_x.round()
-    mut_layout.border.right = (next_cum_x + unrounded.size.width).round()
-        - (next_cum_x + unrounded.size.width - unrounded.border.right).round()
-    mut_layout.border.top = (next_cum_y + unrounded.border.top).round() - next_cum_y.round()
-    mut_layout.border.bottom = (next_cum_y + unrounded.size.height).round()
-        - (next_cum_y + unrounded.size.height - unrounded.border.bottom).round()
-    mut_layout.padding.left = (next_cum_x + unrounded.padding.left).round() - next_cum_x.round()
-    mut_layout.padding.right = (next_cum_x + unrounded.size.width).round()
-        - (next_cum_x + unrounded.size.width - unrounded.padding.right).round()
-    mut_layout.padding.top = (next_cum_y + unrounded.padding.top).round() - next_cum_y.round()
-    mut_layout.padding.bottom = (next_cum_y + unrounded.size.height).round()
-        - (next_cum_y + unrounded.size.height - unrounded.padding.bottom).round()
-    mut_layout.content_size.width = (next_cum_x + unrounded.content_size.width).round() - next_cum_x.round()
-    mut_layout.content_size.height = (next_cum_y + unrounded.content_size.height).round() - next_cum_y.round()
+    let mut_layout = Layout {
+        order: unrounded.order,
+        location: Point {
+            x: unrounded.location.x.round(),
+            y: unrounded.location.y.round(),
+        },
+        size: Size {
+            width: right_x_r - cum_x_r,
+            height: bottom_y_r - cum_y_r,
+        },
+        content_size: Size {
+            width: (next_cum_x + unrounded.content_size.width).round() - cum_x_r,
+            height: (next_cum_y + unrounded.content_size.height).round() - cum_y_r,
+        },
+        scrollbar_size: Size {
+            width: unrounded.scrollbar_size.width.round(),
+            height: unrounded.scrollbar_size.height.round(),
+        },
+        border: Rect {
+            left: (next_cum_x + unrounded.border.left).round() - cum_x_r,
+            right: right_x_r - (right_x - unrounded.border.right).round(),
+            top: (next_cum_y + unrounded.border.top).round() - cum_y_r,
+            bottom: bottom_y_r - (bottom_y - unrounded.border.bottom).round(),
+        },
+        padding: Rect {
+            left: (next_cum_x + unrounded.padding.left).round() - cum_x_r,
+            right: right_x_r - (right_x - unrounded.padding.right).round(),
+            top: (next_cum_y + unrounded.padding.top).round() - cum_y_r,
+            bottom: bottom_y_r - (bottom_y - unrounded.padding.bottom).round(),
+        },
+        margin: unrounded.margin,
+    }
 
-    tree_set_final_layout(mut tree, node_id, mut_layout)
+    let vals = tree.nodes.values_mut()
+    vals[at].final_layout = move mut_layout
 
-    let kids = tree_children_cloned(tree, node_id)
-    for child in kids {
-        if !tree_node_position(tree, child).is_out_of_flow() {
-            round_layout_inner(mut tree, child, next_cum_x, next_cum_y)
+    let kid_count = tree.nodes.values_view()[at].children.len()
+    for i in 0..kid_count {
+        let child = tree.nodes.values_view()[at].children[i]
+        if tree.nodes.index_of(child.key) is .Some(child_at) {
+            if !tree.nodes.values_view()[child_at].style.position.is_out_of_flow() {
+                round_layout_at(mut tree, child_at, next_cum_x, next_cum_y)
+            }
         }
     }
-    let hoisted = tree_hoisted_children_cloned(tree, node_id)
-    for child in hoisted {
-        round_layout_inner(mut tree, child, next_cum_x, next_cum_y)
+    let h_count = tree.nodes.values_view()[at].hoisted_children.len()
+    for i in 0..h_count {
+        let child = tree.nodes.values_view()[at].hoisted_children[i]
+        if tree.nodes.index_of(child.key) is .Some(child_at) {
+            round_layout_at(mut tree, child_at, next_cum_x, next_cum_y)
+        }
     }
 }

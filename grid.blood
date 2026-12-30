@@ -178,7 +178,10 @@ priv fn align_and_position_grid_item(
         width: grid_area.right - grid_area.left,
         height: grid_area.bottom - grid_area.top,
     }
-    let style = tree_style_cloned(tree, node)
+    let .Some(item_at) = tree.nodes.index_of(node.key) else {
+        return PositionedGridItemResult { y_position: 0.0, height: 0.0, baseline: .None, right_extent: 0.0, bottom_extent: 0.0 }
+    }
+    let style = tree.nodes.values_view()[item_at].style
     let overflow = style.overflow
     let scrollbar_width = style.scrollbar_width
     let aspect_ratio = style.aspect_ratio
@@ -492,9 +495,11 @@ priv fn build_detailed_grid_tracks_info(
     counts: TrackCounts,
     tracks: [GridTrack],
 ) -> DetailedGridTracksInfo {
-    let track_sizes: Vec<f32> = Vec.new()
-    let gutter_sizes: Vec<f32> = Vec.new()
-    let positions: Vec<Line<f32>> = Vec.new()
+    let n_tracks = tracks.len() / 2
+    let n_gutters = if tracks.len() > 2 { (tracks.len() - 1) / 2 } else { 0 }
+    let track_sizes: Vec<f32> = Vec.with_capacity(n_tracks)
+    let gutter_sizes: Vec<f32> = Vec.with_capacity(n_gutters)
+    let positions: Vec<Line<f32>> = Vec.with_capacity(n_tracks)
     let collapsed_tracks: Vec<Line<u64>> = Vec.new()
 
     let in_collapsed = false
@@ -547,7 +552,20 @@ pub fn compute_grid_layout(
     node: NodeId,
     inputs: LayoutInput,
 ) -> LayoutOutput needs { LeafMeasure } {
-    let style = tree_style_cloned(tree, node)
+    let .Some(node_at) = tree.nodes.index_of(node.key) else {
+        return LayoutOutput.hidden()
+    }
+    compute_grid_layout_at(mut tree, node, node_at, inputs)
+}
+
+priv fn compute_grid_layout_at(
+    mut tree: TaffyTree,
+    node: NodeId,
+    node_at: u64,
+    inputs: LayoutInput,
+) -> LayoutOutput needs { LeafMeasure } {
+    let nodes = tree.nodes.values_view()
+    let style = nodes[node_at].style
     let direction = style.direction
     let contain = style.contain
     let claims = style.containing_block_claims()
@@ -678,14 +696,18 @@ pub fn compute_grid_layout(
         .Vertical,
     )
 
-    // 3. Create grid items & placements
-    let kids = tree_children_cloned(tree, node)
-    let items: Vec<GridItem> = Vec.with_capacity(kids.len())
-    let placements: Vec<InBothAbsAxis<Line<OzPlacement>>> = Vec.with_capacity(kids.len())
-    for idx in 0..kids.len() {
+    // 3. Create grid items & placements (zero Style/children clones)
+    let kids = nodes[node_at].children.view_of()
+    let kids_len = kids.len()
+    let items: Vec<GridItem> = Vec.with_capacity(kids_len)
+    let placements: Vec<InBothAbsAxis<Line<OzPlacement>>> = Vec.with_capacity(kids_len)
+    let has_special_children = false
+    for idx in 0..kids_len {
         let child = kids[idx]
-        let cs = tree_style_cloned(tree, child)
+        let .Some(child_at) = tree.nodes.index_of(child.key) else { continue }
+        let cs = nodes[child_at].style
         if cs.display is .None || cs.position.is_out_of_flow() {
+            has_special_children = true
             continue
         }
         placements.push(InBothAbsAxis {
@@ -707,14 +729,14 @@ pub fn compute_grid_layout(
         explicit_row_count,
         placements.view_of(),
     )
-    let occupancy = cell_matrix_new(est_cols, est_rows)
+    let occupancy = cell_matrix_new(est_cols, est_rows, items.len())
     place_grid_items(mut occupancy, mut items, placements.view_of(), style.grid_auto_flow)
 
     let final_col_counts = occupancy.cols
     let final_row_counts = occupancy.rows
 
-    let columns: Vec<GridTrack> = Vec.new()
-    let rows: Vec<GridTrack> = Vec.new()
+    let columns: Vec<GridTrack> = Vec.with_capacity(track_counts_len(final_col_counts) * 2 + 1)
+    let rows: Vec<GridTrack> = Vec.with_capacity(track_counts_len(final_row_counts) * 2 + 1)
     initialize_grid_tracks(mut columns, final_col_counts, style, .Horizontal, col_auto_reps, occupancy)
     initialize_grid_tracks(mut rows, final_row_counts, style, .Vertical, row_auto_reps, occupancy)
 
@@ -971,6 +993,7 @@ pub fn compute_grid_layout(
 
     // 9. Size, align, and position in-flow grid items
     let content_size = Size.zero()
+    let oof_candidates: Vec<OofCandidate> = Vec.new()
     for idx in 0..items.len() {
         let r_start = items[idx].row_indexes.start.to_u64()
         let r_end = items[idx].row_indexes.end.to_u64()
@@ -987,23 +1010,39 @@ pub fn compute_grid_layout(
             width: .Some(grid_area.right - grid_area.left),
             height: .Some(grid_area.bottom - grid_area.top),
         }
-        let bubbled: Vec<OofCandidate> = Vec.new()
-        let pos_res = align_and_position_grid_item(
-            mut tree,
-            items[idx].node,
-            idx.to_u32(),
-            grid_area,
-            cb_size,
-            justify_items,
-            align_items,
-            items[idx].baseline_shim,
-            direction,
-            mut bubbled,
-        )
+        let pos_res = if has_special_children {
+            let bubbled: Vec<OofCandidate> = Vec.new()
+            let r = align_and_position_grid_item(
+                mut tree,
+                items[idx].node,
+                idx.to_u32(),
+                grid_area,
+                cb_size,
+                justify_items,
+                align_items,
+                items[idx].baseline_shim,
+                direction,
+                mut bubbled,
+            )
+            items[idx].oof_candidates = move bubbled
+            r
+        } else {
+            align_and_position_grid_item(
+                mut tree,
+                items[idx].node,
+                idx.to_u32(),
+                grid_area,
+                cb_size,
+                justify_items,
+                align_items,
+                items[idx].baseline_shim,
+                direction,
+                mut oof_candidates,
+            )
+        }
         items[idx].y_position = pos_res.y_position
         items[idx].height = pos_res.height
         items[idx].baseline = pos_res.baseline
-        items[idx].oof_candidates = move bubbled
         content_size = Size {
             width: content_size.width.max(pos_res.right_extent),
             height: content_size.height.max(pos_res.bottom_extent),
@@ -1026,73 +1065,77 @@ pub fn compute_grid_layout(
             bottom: scrollbar_gutter.y,
         },
     )
-    let padding_box_rect = Rect {
-        left: padding_box_inset.left,
-        right: container_border_box.width - padding_box_inset.right,
-        top: padding_box_inset.top,
-        bottom: container_border_box.height - padding_box_inset.bottom,
-    }
-    let content_box_rect = Rect {
-        left: content_box_inset.left,
-        right: container_border_box.width - content_box_inset.right,
-        top: content_box_inset.top,
-        bottom: container_border_box.height - content_box_inset.bottom,
-    }
 
-    // Interleave bubbled OOF candidates with hidden and direct OOF children in document order
-    let oof_candidates: Vec<OofCandidate> = Vec.new()
-    let order = items.len().to_u32()
-    let item_cursor: u64 = 0
-    for idx in 0..kids.len() {
-        if item_cursor < items.len() && items[item_cursor].source_order == idx.to_u32() {
-            for c in items[item_cursor].oof_candidates {
-                oof_candidates.push(c)
-            }
-            item_cursor = item_cursor + 1
-            continue
+    // Interleave bubbled OOF candidates with hidden and direct OOF children only when present
+    if has_special_children {
+        let padding_box_rect = Rect {
+            left: padding_box_inset.left,
+            right: container_border_box.width - padding_box_inset.right,
+            top: padding_box_inset.top,
+            bottom: container_border_box.height - padding_box_inset.bottom,
         }
-        let child = kids[idx]
-        let cs = tree_style_cloned(tree, child)
-        if cs.display is .None {
-            tree_set_unrounded_layout(mut tree, child, Layout.with_order(order))
-            let _ = perform_child_layout(
-                mut tree,
-                child,
-                Size.none(),
-                Size.none(),
-                AvailableSpace.size_max_content(),
-                .InherentSize,
-                Line.both_false(),
-            )
-            order = order + 1
-            continue
+        let content_box_rect = Rect {
+            left: content_box_inset.left,
+            right: container_border_box.width - content_box_inset.right,
+            top: content_box_inset.top,
+            bottom: container_border_box.height - content_box_inset.bottom,
         }
-        if cs.position.is_out_of_flow() {
-            let js_raw = match cs.justify_self {
-                .Some(j) => j.to_align_items(),
-                .None => justify_items,
+        let order = items.len().to_u32()
+        let item_cursor: u64 = 0
+        for idx in 0..kids_len {
+            if item_cursor < items.len() && items[item_cursor].source_order == idx.to_u32() {
+                for c in items[item_cursor].oof_candidates {
+                    oof_candidates.push(c)
+                }
+                item_cursor = item_cursor + 1
+                continue
             }
-            let as_raw = match cs.align_self {
-                .Some(a) => a.to_align_items(),
-                .None => align_items,
+            let child = tree.nodes.values_view()[node_at].children[idx]
+            let .Some(child_at) = tree.nodes.index_of(child.key) else { continue }
+            let child_disp = tree.nodes.values_view()[child_at].style.display
+            if child_disp is .None {
+                tree_set_unrounded_layout(mut tree, child, Layout.with_order(order))
+                let _ = perform_child_layout(
+                    mut tree,
+                    child,
+                    Size.none(),
+                    Size.none(),
+                    AvailableSpace.size_max_content(),
+                    .InherentSize,
+                    Line.both_false(),
+                )
+                order = order + 1
+                continue
             }
-            let js = js_raw.resolve_self_relative(cs.direction, direction, true)
-            let als = as_raw.resolve_self_relative(cs.direction, direction, false)
-            let area = if claims.claims(cs.position) {
-                detailed_info.resolve_absolute_grid_area(cs.grid_row, cs.grid_column, direction, padding_box_rect)
-            } else {
-                content_box_rect
+            let child_pos = tree.nodes.values_view()[child_at].style.position
+            if child_pos.is_out_of_flow() {
+                let cs = tree.nodes.values_view()[child_at].style
+                let js_raw = match cs.justify_self {
+                    .Some(j) => j.to_align_items(),
+                    .None => justify_items,
+                }
+                let as_raw = match cs.align_self {
+                    .Some(a) => a.to_align_items(),
+                    .None => align_items,
+                }
+                let js = js_raw.resolve_self_relative(cs.direction, direction, true)
+                let als = as_raw.resolve_self_relative(cs.direction, direction, false)
+                let area = if claims.claims(child_pos) {
+                    detailed_info.resolve_absolute_grid_area(cs.grid_row, cs.grid_column, direction, padding_box_rect)
+                } else {
+                    content_box_rect
+                }
+                oof_candidates.push(OofCandidate {
+                    node: child,
+                    order,
+                    position: child_pos,
+                    static_position: Point {
+                        x: AxisStaticPosition.from_alignment(js, Line { start: area.left, end: area.right }, direction.is_rtl()),
+                        y: AxisStaticPosition.from_alignment(als, Line { start: area.top, end: area.bottom }, false),
+                    },
+                })
+                order = order + 1
             }
-            oof_candidates.push(OofCandidate {
-                node: child,
-                order,
-                position: cs.position,
-                static_position: Point {
-                    x: AxisStaticPosition.from_alignment(js, Line { start: area.left, end: area.right }, direction.is_rtl()),
-                    y: AxisStaticPosition.from_alignment(als, Line { start: area.top, end: area.bottom }, false),
-                },
-            })
-            order = order + 1
         }
     }
 

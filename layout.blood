@@ -297,6 +297,25 @@ pub fn LayoutOutput.from_sizes_and_baselines(
     }
 }
 
+priv fn layout_output_clone_fast(o: LayoutOutput) -> LayoutOutput {
+    let cands: Vec<OofCandidate> = if o.oof_candidates.is_empty() {
+        Vec.new()
+    } else {
+        o.oof_candidates.clone()
+    }
+    LayoutOutput {
+        size: o.size,
+        content_size: o.content_size,
+        overflow: o.overflow,
+        baselines: o.baselines,
+        top_margin: o.top_margin,
+        bottom_margin: o.bottom_margin,
+        margins_can_collapse_through: o.margins_can_collapse_through,
+        oof_candidates: move cands,
+        oof_positioning_area: o.oof_positioning_area,
+    }
+}
+
 /// Final computed box geometry for a node.
 @derive(Eq, Show)
 pub struct Layout {

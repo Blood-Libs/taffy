@@ -5,70 +5,87 @@ namespace taffy
 // Flex-axis geometry helpers
 // ---------------------------------------------------------------------------
 
+@inline
 priv fn size_f32_main(s: Size<f32>, dir: FlexDirection) -> f32 {
     if dir.is_row() { s.width } else { s.height }
 }
 
+@inline
 priv fn size_f32_cross(s: Size<f32>, dir: FlexDirection) -> f32 {
     if dir.is_row() { s.height } else { s.width }
 }
 
+@inline
 priv fn size_f32_set_main(s: Size<f32>, dir: FlexDirection, val: f32) -> Size<f32> {
     if dir.is_row() { Size { width: val, height: s.height } } else { Size { width: s.width, height: val } }
 }
 
+@inline
 priv fn size_f32_set_cross(s: Size<f32>, dir: FlexDirection, val: f32) -> Size<f32> {
     if dir.is_row() { Size { width: s.width, height: val } } else { Size { width: val, height: s.height } }
 }
 
+@inline
 priv fn size_opt_main(s: Size<Option<f32>>, dir: FlexDirection) -> Option<f32> {
     if dir.is_row() { s.width } else { s.height }
 }
 
+@inline
 priv fn size_opt_cross(s: Size<Option<f32>>, dir: FlexDirection) -> Option<f32> {
     if dir.is_row() { s.height } else { s.width }
 }
 
+@inline
 priv fn size_opt_set_main(s: Size<Option<f32>>, dir: FlexDirection, val: Option<f32>) -> Size<Option<f32>> {
     if dir.is_row() { Size { width: val, height: s.height } } else { Size { width: s.width, height: val } }
 }
 
+@inline
 priv fn size_opt_set_cross(s: Size<Option<f32>>, dir: FlexDirection, val: Option<f32>) -> Size<Option<f32>> {
     if dir.is_row() { Size { width: s.width, height: val } } else { Size { width: val, height: s.height } }
 }
 
+@inline
 priv fn size_opt_from_cross(dir: FlexDirection, val: Option<f32>) -> Size<Option<f32>> {
     if dir.is_row() { Size { width: .None, height: val } } else { Size { width: val, height: .None } }
 }
 
+@inline
 priv fn size_dim_main(s: Size<Dimension>, dir: FlexDirection) -> Dimension {
     if dir.is_row() { s.width } else { s.height }
 }
 
+@inline
 priv fn size_dim_cross(s: Size<Dimension>, dir: FlexDirection) -> Dimension {
     if dir.is_row() { s.height } else { s.width }
 }
 
+@inline
 priv fn size_lp_main(s: Size<LengthPercentage>, dir: FlexDirection) -> LengthPercentage {
     if dir.is_row() { s.width } else { s.height }
 }
 
+@inline
 priv fn size_avail_main(s: Size<AvailableSpace>, dir: FlexDirection) -> AvailableSpace {
     if dir.is_row() { s.width } else { s.height }
 }
 
+@inline
 priv fn size_avail_cross(s: Size<AvailableSpace>, dir: FlexDirection) -> AvailableSpace {
     if dir.is_row() { s.height } else { s.width }
 }
 
+@inline
 priv fn size_avail_set_main(s: Size<AvailableSpace>, dir: FlexDirection, val: AvailableSpace) -> Size<AvailableSpace> {
     if dir.is_row() { Size { width: val, height: s.height } } else { Size { width: s.width, height: val } }
 }
 
+@inline
 priv fn size_avail_set_cross(s: Size<AvailableSpace>, dir: FlexDirection, val: AvailableSpace) -> Size<AvailableSpace> {
     if dir.is_row() { Size { width: s.width, height: val } } else { Size { width: val, height: s.height } }
 }
 
+@inline
 priv fn size_bool_main(s: Size<bool>, dir: FlexDirection) -> bool {
     if dir.is_row() { s.width } else { s.height }
 }
@@ -182,7 +199,11 @@ priv fn resolve_flex_normal_alignment(alignment: AlignItems) -> AlignItems {
 
 priv struct FlexItem {
     node: NodeId
+    node_at: u64
     order: u32
+    box_sizing: BoxSizing
+    flex_basis_style: Dimension
+    max_size_style: Size<LengthPercentageAuto>
     size: Size<Option<f32>>
     size_style: Size<Dimension>
     min_size: Size<Option<f32>>
@@ -213,6 +234,13 @@ priv struct FlexItem {
     offset_main: f32
     offset_cross: f32
     oof_candidates: Vec<OofCandidate>
+}
+
+priv struct FlexItemsResult {
+    items: Vec<FlexItem>
+    has_hidden: bool
+    has_oof: bool
+    has_baseline: bool
 }
 
 priv fn flex_item_box_sizing_adj(item: FlexItem, box_sizing: BoxSizing) -> Size<f32> {
@@ -286,7 +314,19 @@ pub fn compute_flexbox_layout(
     node: NodeId,
     inputs: LayoutInput,
 ) -> LayoutOutput needs { LeafMeasure } {
-    let style = tree_style_cloned(tree, node)
+    let .Some(node_at) = tree.nodes.index_of(node.key) else {
+        return LayoutOutput.hidden()
+    }
+    compute_flexbox_layout_at(mut tree, node, node_at, inputs)
+}
+
+priv fn compute_flexbox_layout_at(
+    mut tree: TaffyTree,
+    node: NodeId,
+    node_at: u64,
+    inputs: LayoutInput,
+) -> LayoutOutput needs { LeafMeasure } {
+    let style = tree.nodes.values_view()[node_at].style
     let contain = style.contain
     let aspect_ratio = style.aspect_ratio
     let padding = rect_lp_resolve_or_zero(style.padding, inputs.parent_size.width)
@@ -369,7 +409,17 @@ pub fn compute_flexbox_layout(
         known_dimensions_are_definite: kd_def,
         ..inputs
     }
-    let output = compute_flex_preliminary(mut tree, node, prelim_inputs)
+    let raw_gap = style.gap
+    let constants = compute_flex_constants_precomputed(
+        style,
+        padding,
+        border,
+        min_size,
+        max_size,
+        styled_kd,
+        kd_def,
+    )
+    let output = compute_flex_preliminary(mut tree, node, node_at, prelim_inputs, mut constants, raw_gap)
     if contain.suppresses_baseline() {
         output.baselines = Baselines.none()
     }
@@ -379,22 +429,21 @@ pub fn compute_flexbox_layout(
 priv fn compute_flex_preliminary(
     mut tree: TaffyTree,
     node: NodeId,
+    node_at: u64,
     inputs: LayoutInput,
+    mut constants: AlgoConstants,
+    raw_gap: Size<LengthPercentage>,
 ) -> LayoutOutput needs { LeafMeasure } {
-    let style = tree_style_cloned(tree, node)
-    let constants = compute_flex_constants(
-        style,
-        inputs.known_dimensions,
-        inputs.known_dimensions_are_definite,
-        inputs.parent_size,
-    )
-
-    if tree_child_count(tree, node) == 0 {
+    if tree.nodes.values_view()[node_at].children.is_empty() {
         return compute_empty_flex_container(inputs, mut constants)
     }
 
     // 1. Generate anonymous flex items
-    let flex_items = generate_anonymous_flex_items(tree, node, constants)
+    let gen = generate_anonymous_flex_items(tree, node_at, constants)
+    let flex_items = move gen.items
+    let has_hidden = gen.has_hidden
+    let has_oof = gen.has_oof
+    let has_baseline = gen.has_baseline
 
     // 2. Determine available space
     let avail = determine_flex_available_space(inputs.known_dimensions, inputs.available_space, constants)
@@ -419,7 +468,7 @@ priv fn compute_flex_preliminary(
             .Some(size_f32_main(constants.container_size, constants.dir)),
         )
         let inner_main = size_f32_main(constants.inner_container_size, constants.dir)
-        let new_gap = size_lp_main(style.gap, constants.dir).maybe_resolve(.Some(inner_main)) ?? 0.0
+        let new_gap = size_lp_main(raw_gap, constants.dir).maybe_resolve(.Some(inner_main)) ?? 0.0
         constants.gap = size_f32_set_main(constants.gap, constants.dir, new_gap)
     }
 
@@ -445,30 +494,32 @@ priv fn compute_flex_preliminary(
         )
     }
 
-    // Child baselines
-    calculate_flex_children_baselines(
-        mut tree,
-        inputs.known_dimensions,
-        avail,
-        flex_lines.view_of(),
-        mut flex_items,
-        constants,
-    )
+    // Child baselines (only when at least one item participates in baseline alignment)
+    if has_baseline {
+        calculate_flex_children_baselines(
+            mut tree,
+            inputs.known_dimensions,
+            avail,
+            flex_lines.view_of(),
+            mut flex_items,
+            constants,
+        )
+    }
 
     // 8. Calculate cross size of each flex line
-    calculate_flex_line_cross_sizes(mut flex_lines, flex_items.view_of(), inputs.known_dimensions, constants)
+    calculate_flex_line_cross_sizes(mut flex_lines, flex_items.view_of(), inputs.known_dimensions, constants, has_baseline)
 
     // 9. Handle align-content: stretch
     handle_flex_align_content_stretch(mut flex_lines, inputs.known_dimensions, constants)
 
     // 11. Determine used cross size of each item
-    determine_flex_used_cross_size(tree, flex_lines.view_of(), mut flex_items, constants)
+    determine_flex_used_cross_size(flex_lines.view_of(), mut flex_items, constants)
 
     // 12. Distribute remaining free space (main axis auto margins & justify-content)
     distribute_flex_remaining_free_space(flex_lines.view_of(), mut flex_items, constants)
 
     // 13 & 14. Resolve cross-axis auto margins and cross-axis alignment
-    resolve_flex_cross_axis_auto_margins(flex_lines.view_of(), mut flex_items, constants)
+    resolve_flex_cross_axis_auto_margins(flex_lines.view_of(), mut flex_items, constants, has_baseline)
 
     // 15. Determine container's used cross size
     let total_line_cross_size = determine_flex_container_cross_size(
@@ -485,29 +536,35 @@ priv fn compute_flex_preliminary(
     align_flex_lines_per_align_content(mut flex_lines, constants, total_line_cross_size)
 
     // Final layout pass
-    let content_size = flex_final_layout_pass(mut tree, flex_lines.view_of(), mut flex_items, constants)
+    let (content_size, has_bubbled_oof) = flex_final_layout_pass(mut tree, flex_lines.view_of(), mut flex_items, constants)
 
-    // Collect out-of-flow candidates
-    let candidates = collect_flex_oof_candidates(tree, node, constants, flex_items.view_of())
+    // Collect out-of-flow candidates (skip completely if none exist)
+    let candidates: Vec<OofCandidate> = if has_oof || has_bubbled_oof {
+        collect_flex_oof_candidates(tree, node_at, constants, flex_items.view_of())
+    } else {
+        Vec.new()
+    }
 
     let abs_area = size_f32_sub(constants.container_size, rect_f32_sum_axes(constants.padding_box_inset))
     let abs_offset = Point { x: constants.padding_box_inset.left, y: constants.padding_box_inset.top }
 
-    // Hidden children
-    let child_len = tree_child_count(tree, node)
-    for ord in 0..child_len {
-        let child = tree_child_id(tree, node, ord)
-        if tree_node_display(tree, child) is .None {
-            tree_set_unrounded_layout(mut tree, child, Layout.with_order(ord.to_u32()))
-            let _ = perform_child_layout(
-                mut tree,
-                child,
-                Size.none(),
-                Size.none(),
-                AvailableSpace.size_max_content(),
-                .ContentSize,
-                Line.both_false(),
-            )
+    // Hidden children (skip completely if none exist)
+    if has_hidden {
+        let child_len = tree.nodes.values_view()[node_at].children.len()
+        for ord in 0..child_len {
+            let child = tree.nodes.values_view()[node_at].children[ord]
+            if tree_node_display(tree, child) is .None {
+                tree_set_unrounded_layout(mut tree, child, Layout.with_order(ord.to_u32()))
+                let _ = perform_child_layout(
+                    mut tree,
+                    child,
+                    Size.none(),
+                    Size.none(),
+                    AvailableSpace.size_max_content(),
+                    .ContentSize,
+                    Line.both_false(),
+                )
+            }
         }
     }
 
@@ -580,23 +637,20 @@ priv fn compute_empty_flex_container(
     output
 }
 
-priv fn compute_flex_constants(
+priv fn compute_flex_constants_precomputed(
     style: Style,
+    padding: Rect<f32>,
+    border: Rect<f32>,
+    min_size: Size<Option<f32>>,
+    max_size: Size<Option<f32>>,
     known_dimensions: Size<Option<f32>>,
     known_dimensions_are_definite: Size<bool>,
-    parent_size: Size<Option<f32>>,
 ) -> AlgoConstants {
     let dir = style.flex_direction
     let is_row = dir.is_row()
     let is_column = dir.is_column()
     let is_wrap = style.flex_wrap is .Wrap | .WrapReverse
     let is_wrap_reverse = style.flex_wrap is .WrapReverse
-
-    let aspect_ratio = style.aspect_ratio
-    let padding = rect_lp_resolve_or_zero(style.padding, parent_size.width)
-    let border = rect_lp_resolve_or_zero(style.border, parent_size.width)
-    let pb_sum = size_f32_add(rect_f32_sum_axes(padding), rect_f32_sum_axes(border))
-    let box_sizing_adj = if style.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
 
     let align_items = resolve_flex_normal_alignment(style.align_items)
     let align_content = if style.align_content.keyword is .Normal {
@@ -655,14 +709,8 @@ priv fn compute_flex_constants(
         is_column,
         is_wrap,
         is_wrap_reverse,
-        min_size: size_opt_maybe_add_f32(
-            size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, parent_size), aspect_ratio),
-            box_sizing_adj,
-        ),
-        max_size: size_opt_maybe_add_f32(
-            size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, parent_size), aspect_ratio),
-            box_sizing_adj,
-        ),
+        min_size,
+        max_size,
         border,
         content_box_inset,
         padding_box_inset,
@@ -727,9 +775,9 @@ priv fn resolve_flex_relative_inset(inset: Rect<Option<f32>>, constants: AlgoCon
 
 priv fn generate_anonymous_flex_items(
     tree: TaffyTree,
-    node: NodeId,
+    node_at: u64,
     constants: AlgoConstants,
-) -> Vec<FlexItem> {
+) -> FlexItemsResult {
     let pct_res_size = constants.node_inner_size
     if !constants.known_main_size_is_definite {
         pct_res_size = size_opt_set_main(pct_res_size, constants.dir, .None)
@@ -738,88 +786,110 @@ priv fn generate_anonymous_flex_items(
         pct_res_size = size_opt_set_cross(pct_res_size, constants.dir, .None)
     }
 
-    let kids = tree_children_cloned(tree, node)
+    let nodes = tree.nodes.values_view()
+    let kids = nodes[node_at].children.view_of()
     let flex_items: Vec<FlexItem> = Vec.with_capacity(kids.len())
-    let idx: u64 = 0
-    while idx < kids.len() {
+    let has_hidden = false
+    let has_oof = false
+    let has_baseline = false
+    let dir = constants.dir
+
+    for idx in 0..kids.len() {
         let child = kids[idx]
-        let child_style = tree_style_cloned(tree, child)
-        if !child_style.position.is_out_of_flow() && !(child_style.display is .None) {
-            let aspect_ratio = child_style.aspect_ratio
-            let padding = rect_lp_resolve_or_zero(child_style.padding, constants.node_inner_size.width)
-            let border = rect_lp_resolve_or_zero(child_style.border, constants.node_inner_size.width)
-            let box_sizing_adj = if child_style.box_sizing is .ContentBox {
-                rect_f32_sum_axes(rect_f32_add(padding, border))
-            } else {
-                Size.zero()
-            }
-            let rel_inset = if child_style.position is .Relative {
-                let inset = rect_lpa_maybe_resolve_size(child_style.inset, constants.node_inner_size)
-                resolve_flex_relative_inset(inset, constants)
-            } else {
-                Size.zero()
-            }
-            let align_self_raw = match child_style.align_self {
-                .Some(a) => a.to_align_items(),
-                .None => constants.align_items,
-            }
-            let align_self = resolve_flex_normal_alignment(align_self_raw).resolve_self_relative(
-                child_style.direction,
-                constants.layout_direction,
-                constants.is_column,
-            )
-            flex_items.push(FlexItem {
-                node: child,
-                order: idx.to_u32(),
-                size: size_opt_maybe_add_f32(
-                    size_opt_apply_aspect_ratio(size_dim_maybe_resolve(child_style.size, pct_res_size), aspect_ratio),
-                    box_sizing_adj,
-                ),
-                size_style: child_style.size,
-                min_size: size_opt_maybe_add_f32(
-                    size_lpa_maybe_resolve(child_style.min_size, pct_res_size),
-                    box_sizing_adj,
-                ),
-                max_size: size_opt_maybe_add_f32(
-                    size_lpa_maybe_resolve(child_style.max_size, pct_res_size),
-                    box_sizing_adj,
-                ),
-                aspect_ratio,
-                align_self,
-                overflow: child_style.overflow,
-                scrollbar_width: child_style.scrollbar_width,
-                flex_shrink: child_style.flex_shrink,
-                flex_grow: child_style.flex_grow,
-                flex_basis_is_definite: false,
-                resolved_minimum_main_size: 0.0,
-                relative_inset: rel_inset,
-                margin: rect_lpa_resolve_or_zero(child_style.margin, constants.node_inner_size.width),
-                margin_is_auto: Rect {
-                    left: child_style.margin.left.is_auto(),
-                    right: child_style.margin.right.is_auto(),
-                    top: child_style.margin.top.is_auto(),
-                    bottom: child_style.margin.bottom.is_auto(),
-                },
-                padding,
-                border,
-                flex_basis: 0.0,
-                inner_flex_basis: 0.0,
-                violation: 0.0,
-                frozen: false,
-                content_flex_fraction: 0.0,
-                hypothetical_inner_size: Size.zero(),
-                hypothetical_outer_size: Size.zero(),
-                target_size: Size.zero(),
-                outer_target_size: Size.zero(),
-                baseline: 0.0,
-                offset_main: 0.0,
-                offset_cross: 0.0,
-                oof_candidates: Vec.new(),
-            })
+        let .Some(child_at) = tree.nodes.index_of(child.key) else { continue }
+        let child_style = nodes[child_at].style
+        if child_style.display is .None {
+            has_hidden = true
+            continue
         }
-        idx = idx + 1
+        if child_style.position.is_out_of_flow() {
+            has_oof = true
+            continue
+        }
+        let aspect_ratio = child_style.aspect_ratio
+        let padding = rect_lp_resolve_or_zero(child_style.padding, constants.node_inner_size.width)
+        let border = rect_lp_resolve_or_zero(child_style.border, constants.node_inner_size.width)
+        let box_sizing_adj = if child_style.box_sizing is .ContentBox {
+            rect_f32_sum_axes(rect_f32_add(padding, border))
+        } else {
+            Size.zero()
+        }
+        let rel_inset = if child_style.position is .Relative {
+            let inset = rect_lpa_maybe_resolve_size(child_style.inset, constants.node_inner_size)
+            resolve_flex_relative_inset(inset, constants)
+        } else {
+            Size.zero()
+        }
+        let align_self_raw = match child_style.align_self {
+            .Some(a) => a.to_align_items(),
+            .None => constants.align_items,
+        }
+        let align_self = resolve_flex_normal_alignment(align_self_raw).resolve_self_relative(
+            child_style.direction,
+            constants.layout_direction,
+            constants.is_column,
+        )
+        let margin_is_auto = Rect {
+            left: child_style.margin.left.is_auto(),
+            right: child_style.margin.right.is_auto(),
+            top: child_style.margin.top.is_auto(),
+            bottom: child_style.margin.bottom.is_auto(),
+        }
+        if align_self.keyword is .Baseline
+            && !rect_bool_cross_start(margin_is_auto, dir)
+            && !rect_bool_cross_end(margin_is_auto, dir)
+        {
+            has_baseline = true
+        }
+        flex_items.push(FlexItem {
+            node: child,
+            node_at: child_at,
+            order: idx.to_u32(),
+            box_sizing: child_style.box_sizing,
+            flex_basis_style: child_style.flex_basis,
+            max_size_style: child_style.max_size,
+            size: size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_dim_maybe_resolve(child_style.size, pct_res_size), aspect_ratio),
+                box_sizing_adj,
+            ),
+            size_style: child_style.size,
+            min_size: size_opt_maybe_add_f32(
+                size_lpa_maybe_resolve(child_style.min_size, pct_res_size),
+                box_sizing_adj,
+            ),
+            max_size: size_opt_maybe_add_f32(
+                size_lpa_maybe_resolve(child_style.max_size, pct_res_size),
+                box_sizing_adj,
+            ),
+            aspect_ratio,
+            align_self,
+            overflow: child_style.overflow,
+            scrollbar_width: child_style.scrollbar_width,
+            flex_shrink: child_style.flex_shrink,
+            flex_grow: child_style.flex_grow,
+            flex_basis_is_definite: false,
+            resolved_minimum_main_size: 0.0,
+            relative_inset: rel_inset,
+            margin: rect_lpa_resolve_or_zero(child_style.margin, constants.node_inner_size.width),
+            margin_is_auto,
+            padding,
+            border,
+            flex_basis: 0.0,
+            inner_flex_basis: 0.0,
+            violation: 0.0,
+            frozen: false,
+            content_flex_fraction: 0.0,
+            hypothetical_inner_size: Size.zero(),
+            hypothetical_outer_size: Size.zero(),
+            target_size: Size.zero(),
+            outer_target_size: Size.zero(),
+            baseline: 0.0,
+            offset_main: 0.0,
+            offset_cross: 0.0,
+            oof_candidates: Vec.new(),
+        })
     }
-    flex_items
+    FlexItemsResult { items: move flex_items, has_hidden, has_oof, has_baseline }
 }
 
 priv fn determine_flex_available_space(
@@ -847,10 +917,14 @@ priv fn determine_flex_base_size(
     mut flex_items: Vec<FlexItem>,
 ) needs { LeafMeasure } {
     let dir = constants.dir
+    let cross_parent = size_opt_cross(constants.node_inner_size, dir)
+    let child_parent_size = size_opt_from_cross(dir, cross_parent)
+    let pct_res_main: Option<f32> = if constants.known_main_size_is_definite {
+        size_opt_main(constants.node_inner_size, dir)
+    } else {
+        .None
+    }
     for i in 0..flex_items.len() {
-        let child_style = tree_style_cloned(tree, flex_items[i].node)
-        let cross_parent = size_opt_cross(constants.node_inner_size, dir)
-        let child_parent_size = size_opt_from_cross(dir, cross_parent)
 
         let transferred_min = size_opt_apply_aspect_ratio(flex_items[i].min_size, flex_items[i].aspect_ratio)
         let transferred_max = size_opt_apply_aspect_ratio(flex_items[i].max_size, flex_items[i].aspect_ratio)
@@ -888,13 +962,8 @@ priv fn determine_flex_base_size(
             child_cross_is_def = !constants.is_wrap && constants.has_definite_cross_size && cross_parent is .Some(_)
         }
 
-        let bs_adj_main = size_f32_main(flex_item_box_sizing_adj(flex_items[i], child_style.box_sizing), dir)
-        let pct_res_main: Option<f32> = if constants.known_main_size_is_definite {
-            size_opt_main(constants.node_inner_size, dir)
-        } else {
-            .None
-        }
-        let flex_basis_style = child_style.flex_basis
+        let bs_adj_main = size_f32_main(flex_item_box_sizing_adj(flex_items[i], flex_items[i].box_sizing), dir)
+        let flex_basis_style = flex_items[i].flex_basis_style
         let flex_basis_opt = opt_maybe_add_f32(flex_basis_style.maybe_resolve(pct_res_main), bs_adj_main)
         let main_size = size_opt_main(flex_items[i].size, dir)
         let main_stretch_size = opt_maybe_max_f32(
@@ -959,9 +1028,10 @@ priv fn determine_flex_base_size(
                                 dir,
                                 cross_avail,
                             )
-                            measure_child_size(
+                            measure_child_size_at(
                                 mut tree,
                                 flex_items[i].node,
+                                flex_items[i].node_at,
                                 ckd,
                                 child_parent_size,
                                 child_av,
@@ -985,9 +1055,10 @@ priv fn determine_flex_base_size(
                         dir,
                         cross_avail,
                     )
-                    measure_child_size(
+                    measure_child_size_at(
                         mut tree,
                         flex_items[i].node,
+                        flex_items[i].node_at,
                         ckd,
                         child_parent_size,
                         child_av,
@@ -1004,8 +1075,7 @@ priv fn determine_flex_base_size(
         flex_items[i].flex_basis = final_flex_basis.max(pb_main)
         flex_items[i].inner_flex_basis = flex_items[i].flex_basis - pb_main
 
-        let pb_axes = rect_f32_sum_axes(rect_f32_add(flex_items[i].padding, flex_items[i].border))
-        let pb_main_opt: Option<f32> = .Some(size_f32_main(pb_axes, dir))
+        let pb_main_opt: Option<f32> = .Some(pb_main)
         let auto_min = Size {
             width: flex_items[i].overflow.x.maybe_into_automatic_min_size(),
             height: flex_items[i].overflow.y.maybe_into_automatic_min_size(),
@@ -1016,9 +1086,10 @@ priv fn determine_flex_base_size(
             .Some(v) => v,
             .None => {
                 let min_av = size_avail_set_cross(AvailableSpace.size_min_content(), dir, cross_avail)
-                let min_content_main = measure_child_size(
+                let min_content_main = measure_child_size_at(
                     mut tree,
                     flex_items[i].node,
+                    flex_items[i].node_at,
                     ckd,
                     child_parent_size,
                     min_av,
@@ -1050,10 +1121,10 @@ priv fn collect_flex_lines(
     available_space: Size<AvailableSpace>,
     flex_items: [FlexItem],
 ) -> Vec<FlexLine> {
-    let lines: Vec<FlexLine> = Vec.new()
     if flex_items.is_empty() {
-        return lines
+        return Vec.new()
     }
+    let lines: Vec<FlexLine> = Vec.with_capacity(if !constants.is_wrap { 1 } else { 4 })
     if !constants.is_wrap || !constants.known_main_size_is_definite {
         lines.push(FlexLine { start: 0, end: flex_items.len(), cross_size: 0.0, offset_cross: 0.0 })
         return lines
@@ -1236,9 +1307,10 @@ priv fn determine_flex_container_main_size(
                                     ckd = size_opt_set_cross(ckd, dir, cross_av.into_option())
                                 }
 
-                                let measured_main = measure_child_size(
+                                let measured_main = measure_child_size_at(
                                     mut tree,
                                     flex_items[i].node,
+                                    flex_items[i].node_at,
                                     ckd,
                                     constants.node_inner_size,
                                     child_av,
@@ -1529,9 +1601,10 @@ priv fn determine_hypothetical_cross_size(
                 } else {
                     Size { width: child_avail_cross, height: child_avail_main }
                 }
-                let out = compute_child_layout(
+                let out = compute_child_layout_at(
                     mut tree,
                     flex_items[i].node,
+                    flex_items[i].node_at,
                     LayoutInput {
                         run_mode: .ComputeSize,
                         sizing_mode: .ContentSize,
@@ -1590,9 +1663,10 @@ priv fn calculate_flex_children_baselines(
                 avail_maybe_sub(avail_maybe_set(available_space.height, node_size.height), m_sum.height),
                 .Some(0.0),
             )
-            let out = compute_child_layout(
+            let out = compute_child_layout_at(
                 mut tree,
                 flex_items[i].node,
+                flex_items[i].node_at,
                 LayoutInput {
                     run_mode: .PerformLayout,
                     sizing_mode: .ContentSize,
@@ -1616,6 +1690,7 @@ priv fn calculate_flex_line_cross_sizes(
     flex_items: [FlexItem],
     node_size: Size<Option<f32>>,
     constants: AlgoConstants,
+    has_baseline: bool,
 ) {
     let dir = constants.dir
     if flex_lines.is_empty() {
@@ -1634,19 +1709,26 @@ priv fn calculate_flex_line_cross_sizes(
     } else {
         for li in 0..flex_lines.len() {
             let line = flex_lines[li]
-            let max_base: f32 = 0.0
-            for i in line.start..line.end {
-                max_base = max_base.max(flex_items[i].baseline)
-            }
             let max_cross: f32 = 0.0
-            for i in line.start..line.end {
-                let outer_c = size_f32_cross(flex_items[i].hypothetical_outer_size, dir)
-                let c = if flex_item_participates_in_baseline(flex_items[i], dir) {
-                    max_base - flex_items[i].baseline + outer_c
-                } else {
-                    outer_c
+            if has_baseline {
+                let max_base: f32 = 0.0
+                for i in line.start..line.end {
+                    max_base = max_base.max(flex_items[i].baseline)
                 }
-                max_cross = max_cross.max(c)
+                for i in line.start..line.end {
+                    let outer_c = size_f32_cross(flex_items[i].hypothetical_outer_size, dir)
+                    let c = if flex_item_participates_in_baseline(flex_items[i], dir) {
+                        max_base - flex_items[i].baseline + outer_c
+                    } else {
+                        outer_c
+                    }
+                    max_cross = max_cross.max(c)
+                }
+            } else {
+                for i in line.start..line.end {
+                    let outer_c = size_f32_cross(flex_items[i].hypothetical_outer_size, dir)
+                    max_cross = max_cross.max(outer_c)
+                }
             }
             flex_lines[li].cross_size = max_cross
         }
@@ -1699,7 +1781,6 @@ priv fn handle_flex_align_content_stretch(
 }
 
 priv fn determine_flex_used_cross_size(
-    tree: TaffyTree,
     flex_lines: [FlexLine],
     mut flex_items: Vec<FlexItem>,
     constants: AlgoConstants,
@@ -1709,10 +1790,9 @@ priv fn determine_flex_used_cross_size(
         let line_cs = line.cross_size
         for i in line.start..line.end {
             let used_cross = if flex_item_is_stretched(flex_items[i], dir) {
-                let child_style = tree_style_cloned(tree, flex_items[i].node)
-                let bs_adj = flex_item_box_sizing_adj(flex_items[i], child_style.box_sizing)
+                let bs_adj = flex_item_box_sizing_adj(flex_items[i], flex_items[i].box_sizing)
                 let max_no_ar = size_opt_maybe_add_f32(
-                    size_lpa_maybe_resolve(child_style.max_size, constants.node_inner_size),
+                    size_lpa_maybe_resolve(flex_items[i].max_size_style, constants.node_inner_size),
                     bs_adj,
                 )
                 f32_maybe_clamp(
@@ -1823,17 +1903,20 @@ priv fn resolve_flex_cross_axis_auto_margins(
     flex_lines: [FlexLine],
     mut flex_items: Vec<FlexItem>,
     constants: AlgoConstants,
+    has_baseline: bool,
 ) {
     let dir = constants.dir
     for line in flex_lines {
         let line_cs = line.cross_size
         let max_base: f32 = 0.0
         let max_b2b: f32 = 0.0
-        for i in line.start..line.end {
-            max_base = max_base.max(flex_items[i].baseline)
-            if flex_item_participates_in_baseline(flex_items[i], dir) {
-                let d = size_f32_cross(flex_items[i].outer_target_size, dir) - flex_items[i].baseline
-                max_b2b = max_b2b.max(d)
+        if has_baseline {
+            for i in line.start..line.end {
+                max_base = max_base.max(flex_items[i].baseline)
+                if flex_item_participates_in_baseline(flex_items[i], dir) {
+                    let d = size_f32_cross(flex_items[i].outer_target_size, dir) - flex_items[i].baseline
+                    max_b2b = max_b2b.max(d)
+                }
             }
         }
         for i in line.start..line.end {
@@ -1915,7 +1998,7 @@ priv fn flex_final_layout_pass(
     flex_lines: [FlexLine],
     mut flex_items: Vec<FlexItem>,
     constants: AlgoConstants,
-) -> Size<f32> needs { LeafMeasure } {
+) -> (Size<f32>, bool) needs { LeafMeasure } {
     let dir = constants.dir
     let is_rtl_row = dir.is_row() && constants.layout_direction.is_rtl()
     let is_rtl_col = dir.is_column() && constants.layout_direction.is_rtl()
@@ -1926,6 +2009,7 @@ priv fn flex_final_layout_pass(
         rect_f32_cross_start(constants.content_box_inset, dir)
     }
     let content_size = Size.zero()
+    let has_bubbled_oof = false
     let num_lines = flex_lines.len()
 
     for pos in 0..num_lines {
@@ -1949,9 +2033,10 @@ priv fn flex_final_layout_pass(
                 height: .Some(flex_items[i].target_size.height),
             }
             let av_raw = size_f32_sub(constants.container_size, rect_f32_sum_axes(flex_items[i].margin))
-            let layout_out = compute_child_layout(
+            let layout_out = compute_child_layout_at(
                 mut tree,
                 flex_items[i].node,
+                flex_items[i].node_at,
                 LayoutInput {
                     run_mode: .PerformLayout,
                     sizing_mode: .ContentSize,
@@ -2013,9 +2098,9 @@ priv fn flex_final_layout_pass(
                 width: if flex_items[i].overflow.y is .Scroll { flex_items[i].scrollbar_width } else { 0.0 },
                 height: if flex_items[i].overflow.x is .Scroll { flex_items[i].scrollbar_width } else { 0.0 },
             }
-            tree_set_unrounded_layout(
+            tree_set_unrounded_layout_at(
                 mut tree,
-                flex_items[i].node,
+                flex_items[i].node_at,
                 Layout {
                     order: flex_items[i].order,
                     location,
@@ -2030,6 +2115,7 @@ priv fn flex_final_layout_pass(
 
             let bubbled = move layout_out.oof_candidates
             if !bubbled.is_empty() {
+                has_bubbled_oof = true
                 translate_oof_candidates(mut bubbled, location)
                 flex_items[i].oof_candidates = move bubbled
             }
@@ -2052,7 +2138,7 @@ priv fn flex_final_layout_pass(
             total_offset_cross = total_offset_cross + line_offset_cross + line.cross_size
         }
     }
-    content_size
+    (content_size, has_bubbled_oof)
 }
 
 priv fn flex_cross_static_edge(
@@ -2071,7 +2157,7 @@ priv fn flex_cross_static_edge(
 
 priv fn collect_flex_oof_candidates(
     tree: TaffyTree,
-    node: NodeId,
+    node_at: u64,
     constants: AlgoConstants,
     flex_items: [FlexItem],
 ) -> Vec<OofCandidate> {
@@ -2092,10 +2178,12 @@ priv fn collect_flex_oof_candidates(
     }
 
     let item_cursor: u64 = 0
-    let child_len = tree_child_count(tree, node)
-    for ord in 0..child_len {
-        let child = tree_child_id(tree, node, ord)
-        let child_style = tree_style_cloned(tree, child)
+    let nodes = tree.nodes.values_view()
+    let kids = nodes[node_at].children.view_of()
+    for ord in 0..kids.len() {
+        let child = kids[ord]
+        let .Some(child_at) = tree.nodes.index_of(child.key) else { continue }
+        let child_style = nodes[child_at].style
         if child_style.display is .None {
             continue
         }
