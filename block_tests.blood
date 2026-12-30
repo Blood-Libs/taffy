@@ -1,0 +1,963 @@
+/// Chrome/Taffy CSS Block, Block+Flex, Grid+Flex, and Leaf compliance fixtures
+/// Ported verbatim from upstream DioxusLabs/taffy Chrome-generated XML fixtures.
+namespace taffy
+
+test "block_block_basic__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 20.0)?
+}
+
+test "block_block_absolute_layout_within_border__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, inset: Rect { left: .Length(0.0), right: .Auto, top: .Length(0.0), bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, inset: Rect { left: .Auto, right: .Length(0.0), top: .Auto, bottom: .Length(0.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, inset: Rect { left: .Length(0.0), right: .Auto, top: .Length(0.0), bottom: .Auto }, margin: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, inset: Rect { left: .Auto, right: .Length(0.0), top: .Auto, bottom: .Length(0.0) }, margin: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, padding: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, border: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() }, [n0, n1, n2, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.0, 10.0, 50.0, 50.0)?
+    assert_layout(tree, n1, 40.0, 40.0, 50.0, 50.0)?
+    assert_layout(tree, n2, 20.0, 20.0, 50.0, 50.0)?
+    assert_layout(tree, n3, 30.0, 30.0, 50.0, 50.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "block_block_absolute_child_with_margin_x__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(7.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(0.0), right: .Length(7.0), top: .Length(0.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(10.0), right: .Length(5.0), top: .Length(0.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(37.0) }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 7.0, 0.0, 9.0, 9.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 9.0, 9.0)?
+    assert_layout(tree, n2, 10.0, 0.0, 9.0, 9.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 20.0, 37.0)?
+}
+
+test "block_block_margin_y_sibling_collapse_positive__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(5.0), bottom: .Length(5.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 30.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 50.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 70.0, 50.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 50.0, 90.0)?
+}
+
+test "block_block_margin_y_sibling_collapse_negative__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-5.0), bottom: .Length(-5.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 50.0, 0.0)?
+}
+
+test "block_block_margin_y_sibling_collapse_positive_and_negative__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-5.0), bottom: .Length(5.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(5.0), bottom: .Length(-5.0) }, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n7 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6])?
+    tree.compute_layout(n7, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 35.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 50.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 50.0, 50.0, 10.0)?
+    assert_layout(tree, n5, 0.0, 55.0, 50.0, 10.0)?
+    assert_layout(tree, n6, 0.0, 70.0, 50.0, 10.0)?
+    assert_layout(tree, n7, 0.0, 0.0, 50.0, 90.0)?
+}
+
+test "block_block_margin_y_first_child_collapse_positive_equal__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 20.0)?
+}
+
+test "block_block_margin_y_first_child_collapse_blocked_by_padding_top__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(1.0), bottom: .Length(0.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 11.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 50.0, 21.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 31.0)?
+}
+
+test "block_block_margin_y_first_child_collapse_blocked_by_border_top__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 20.0)?
+}
+
+test "block_block_margin_y_first_child_collapse_blocked_by_overflow_x_scroll__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, overflow: Point { x: .Scroll, y: .Visible }, scrollbar_width: 15.0, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 50.0, 35.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 45.0)?
+}
+
+test "block_block_margin_y_last_child_collapse_positive_equal__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 20.0)?
+}
+
+priv layer Ahem_block_margin_y_collapse_through_with_absolute_child__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "block_block_margin_y_collapse_through_with_absolute_child__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n2, n3])?
+    provide { Ahem_block_margin_y_collapse_through_with_absolute_child__border_box_ltr(n1) } {
+        tree.compute_layout_with_leaf(n4, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 20.0, 50.0, 0.0)?
+    assert_layout(tree, n3, 0.0, 20.0, 50.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 50.0, 30.0)?
+}
+
+test "block_block_padding_border_overrides_size__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(12.0), height: .Length(12.0) }, padding: Rect { left: .Length(8.0), right: .Length(4.0), top: .Length(2.0), bottom: .Length(6.0) }, border: Rect { left: .Length(7.0), right: .Length(3.0), top: .Length(1.0), bottom: .Length(5.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, ..Style.default() }, [n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 15.0, 3.0, 0.0, 0.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 22.0, 14.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 22.0, 14.0)?
+}
+
+test "block_block_padding_border_overrides_size__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(12.0), height: .Length(12.0) }, padding: Rect { left: .Length(8.0), right: .Length(4.0), top: .Length(2.0), bottom: .Length(6.0) }, border: Rect { left: .Length(7.0), right: .Length(3.0), top: .Length(1.0), bottom: .Length(5.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, box_sizing: .ContentBox, position: .Absolute, ..Style.default() }, [n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 15.0, 3.0, 12.0, 0.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 34.0, 26.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 34.0, 26.0)?
+}
+
+test "block_block_align_content_center__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(120.0) }, align_content: AlignContent { keyword: .Center, safety: .Default }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 30.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 50.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 70.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 120.0)?
+}
+
+test "block_block_align_content_end__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(120.0) }, align_content: AlignContent { keyword: .End, safety: .Default }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 60.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 80.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 100.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 120.0)?
+}
+
+test "block_block_justify_self_center__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, justify_self: .Some(JustifySelf { keyword: .Center, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, justify_self: .Some(JustifySelf { keyword: .End, safety: .Default }), ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, justify_self: .Some(JustifySelf { keyword: .Start, safety: .Default }), ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(100.0) }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 75.0, 0.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 150.0, 20.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 40.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 200.0, 100.0)?
+}
+
+test "block_block_inset_fixed__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Length(2.0), right: .Auto, top: .Length(4.0), bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Auto, right: .Length(6.0), top: .Auto, bottom: .Length(8.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Length(2.0), right: .Length(6.0), top: .Length(4.0), bottom: .Length(8.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 2.0, 4.0, 50.0, 10.0)?
+    assert_layout(tree, n1, -6.0, 2.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 2.0, 24.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 30.0)?
+}
+
+test "block_block_inset_percentage__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Percent(0.02), right: .Auto, top: .Percent(0.04), bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Auto, right: .Percent(0.06), top: .Auto, bottom: .Percent(0.08) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, inset: Rect { left: .Percent(0.02), right: .Percent(0.06), top: .Percent(0.04), bottom: .Percent(0.08) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 1.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, -3.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 1.0, 20.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 30.0)?
+}
+
+test "block_block_display_none__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .None, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 20.0)?
+}
+
+test "block_block_flow_root_margin_non_collapse__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(40.0), height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(20.0), bottom: .Length(30.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Auto }, ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(40.0), height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(20.0), bottom: .Length(30.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .FlowRoot, direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Auto }, ..Style.default() }, [n2])?
+    let n4 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Auto }, ..Style.default() }, [n1, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 100.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 20.0, 40.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 60.0, 100.0, 60.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 200.0, 120.0)?
+}
+
+test "block_block_aspect_ratio_fill_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(40.0), height: .Auto }, aspect_ratio: .Some(2.0), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "block_block_overflow_scroll_container_padding__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(1000.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, overflow: Point { x: .Scroll, y: .Scroll }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(300.0), height: .Length(200.0) }, padding: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(20.0), bottom: .Length(20.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.0, 20.0, 100.0, 1000.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 300.0, 200.0)?
+}
+
+test "block_block_basic__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Rtl, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 10.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 20.0)?
+}
+
+test "block_block_margin_y_collapse_through_blocked_by_aspect_ratio__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, aspect_ratio: .Some(2.0), margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 25.0)?
+    assert_layout(tree, n2, 0.0, 55.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 65.0)?
+}
+
+test "blockflex_blockflex_flex_in_block__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(50.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Relative, ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Auto }, ..Style.default() }, [n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 50.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 200.0, 50.0)?
+    assert_layout(tree, n2, 0.0, 50.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 200.0, 70.0)?
+}
+
+test "blockflex_blockflex_baseline_overflow_hidden_clamp__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(10.0), height: .Length(40.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Relative, size: Size { width: .Length(30.0), height: .Auto }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, size: Size { width: .Length(30.0), height: .Length(30.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(40.0), height: .Auto }, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(20.0) }, ..Style.default() }, [n2])?
+    let n4 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(40.0), height: .Length(80.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(120.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 30.0, 30.0)?
+    assert_layout(tree, n3, 0.0, 50.0, 40.0, 50.0)?
+    assert_layout(tree, n4, 40.0, 0.0, 40.0, 80.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 120.0)?
+}
+
+test "blockflex_blockflex_baseline_overflow_hidden_clamp__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(10.0), height: .Length(40.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(30.0), height: .Auto }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, box_sizing: .ContentBox, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, size: Size { width: .Length(30.0), height: .Length(30.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(40.0), height: .Auto }, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(20.0) }, ..Style.default() }, [n2])?
+    let n4 = tree.new_leaf(Style { display: .Block, direction: .Ltr, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(40.0), height: .Length(80.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, box_sizing: .ContentBox, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(120.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 30.0, 30.0)?
+    assert_layout(tree, n3, 0.0, 50.0, 40.0, 50.0)?
+    assert_layout(tree, n4, 40.0, 0.0, 40.0, 80.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 120.0)?
+}
+
+test "blockflex_blockflex_baseline_overflow_hidden_clamp__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(10.0), height: .Length(40.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, position: .Relative, size: Size { width: .Length(30.0), height: .Auto }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Rtl, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, size: Size { width: .Length(30.0), height: .Length(30.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Rtl, position: .Relative, size: Size { width: .Length(40.0), height: .Auto }, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(20.0) }, ..Style.default() }, [n2])?
+    let n4 = tree.new_leaf(Style { display: .Block, direction: .Rtl, position: .Relative, size: Size { width: .Length(40.0), height: .Length(80.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(120.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n2, 10.0, 0.0, 30.0, 30.0)?
+    assert_layout(tree, n3, 160.0, 50.0, 40.0, 50.0)?
+    assert_layout(tree, n4, 120.0, 0.0, 40.0, 80.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 120.0)?
+}
+
+test "blockflex_blockflex_baseline_overflow_hidden_clamp__content_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(10.0), height: .Length(40.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(30.0), height: .Auto }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Rtl, box_sizing: .ContentBox, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, size: Size { width: .Length(30.0), height: .Length(30.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Rtl, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(40.0), height: .Auto }, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(20.0) }, ..Style.default() }, [n2])?
+    let n4 = tree.new_leaf(Style { display: .Block, direction: .Rtl, box_sizing: .ContentBox, position: .Relative, size: Size { width: .Length(40.0), height: .Length(80.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, box_sizing: .ContentBox, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(120.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n2, 10.0, 0.0, 30.0, 30.0)?
+    assert_layout(tree, n3, 160.0, 50.0, 40.0, 50.0)?
+    assert_layout(tree, n4, 120.0, 0.0, 40.0, 80.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 120.0)?
+}
+
+test "blockflex_blockflex_block_in_flex_column__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(50.0) }, flex_direction: .Column, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 200.0, 0.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 50.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 200.0, 50.0)?
+}
+
+test "blockflex_blockflex_block_in_flex_column__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Rtl, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Rtl, position: .Relative, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(50.0) }, flex_direction: .Column, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 200.0, 0.0)?
+    assert_layout(tree, n1, 150.0, 0.0, 50.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 200.0, 50.0)?
+}
+
+priv layer Ahem_gridflex_column_integration__border_box_ltr(t0: NodeId, t1: NodeId, t2: NodeId, t3: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t1 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t2 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t3 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "gridflex_gridflex_column_integration__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3])?
+    let n5 = tree.new_with_children(Style { direction: .Ltr, position: .Absolute, flex_direction: .Column, ..Style.default() }, [n4])?
+    provide { Ahem_gridflex_column_integration__border_box_ltr(n0, n1, n2, n3) } {
+        tree.compute_layout_with_leaf(n5, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n1, 20.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n3, 20.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 40.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 40.0, 20.0)?
+}
+
+test "gridflex_gridflex_container_baseline_from_baseline_item_with_margin_top__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(30.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(40.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, align_items: AlignItems { keyword: .Baseline, safety: .Default }, grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(50.0)), GridTemplateComponent.single(TrackSizingFunction.length(50.0))], ..Style.default() }, [n1, n2])?
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(10.0), height: .Length(10.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 30.0)?
+    assert_layout(tree, n2, 50.0, 0.0, 50.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, n4, 100.0, 30.0, 10.0, 10.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 100.0)?
+}
+
+test "gridflex_gridflex_container_baseline_from_non_baseline_item_center__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(26.0), height: .Length(21.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(26.0), height: .Length(30.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(50.0) }, align_items: AlignItems { keyword: .Center, safety: .Default }, ..Style.default() }, [n1])?
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(10.0), height: .Length(10.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n2, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 26.0, 21.0)?
+    assert_layout(tree, n1, 0.0, 10.0, 26.0, 30.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, n3, 100.0, 21.0, 10.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 120.0, 100.0)?
+}
+
+test "gridflex_gridflex_container_baseline_from_non_baseline_item_end__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(26.0), height: .Length(21.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(26.0), height: .Length(30.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(50.0) }, align_items: AlignItems { keyword: .End, safety: .Default }, ..Style.default() }, [n1])?
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(10.0), height: .Length(10.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n2, n3])?
+    tree.compute_layout(n4, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 26.0, 21.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 26.0, 30.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, n3, 100.0, 31.0, 10.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 120.0, 100.0)?
+}
+
+priv layer Ahem_gridflex_column_integration__content_box_ltr(t0: NodeId, t1: NodeId, t2: NodeId, t3: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t1 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t2 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t3 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "gridflex_gridflex_column_integration__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, box_sizing: .ContentBox, position: .Relative, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3])?
+    let n5 = tree.new_with_children(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Absolute, flex_direction: .Column, ..Style.default() }, [n4])?
+    provide { Ahem_gridflex_column_integration__content_box_ltr(n0, n1, n2, n3) } {
+        tree.compute_layout_with_leaf(n5, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n1, 20.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n3, 20.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 40.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 40.0, 20.0)?
+}
+
+priv layer Ahem_gridflex_column_integration__border_box_rtl(t0: NodeId, t1: NodeId, t2: NodeId, t3: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t1 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t2 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t3 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "gridflex_gridflex_column_integration__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Relative, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3])?
+    let n5 = tree.new_with_children(Style { direction: .Rtl, position: .Absolute, flex_direction: .Column, ..Style.default() }, [n4])?
+    provide { Ahem_gridflex_column_integration__border_box_rtl(n0, n1, n2, n3) } {
+        tree.compute_layout_with_leaf(n5, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 20.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n2, 20.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 40.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 40.0, 20.0)?
+}
+
+priv layer Ahem_gridflex_column_integration__content_box_rtl(t0: NodeId, t1: NodeId, t2: NodeId, t3: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t1 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t2 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else if node_id == t3 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "gridflex_gridflex_column_integration__content_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n4 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, box_sizing: .ContentBox, position: .Relative, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3])?
+    let n5 = tree.new_with_children(Style { direction: .Rtl, box_sizing: .ContentBox, position: .Absolute, flex_direction: .Column, ..Style.default() }, [n4])?
+    provide { Ahem_gridflex_column_integration__content_box_rtl(n0, n1, n2, n3) } {
+        tree.compute_layout_with_leaf(n5, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 20.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 20.0, 10.0)?
+    assert_layout(tree, n2, 20.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 10.0, 20.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 40.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 40.0, 20.0)?
+}
+
+test "gridflex_gridflex_container_baseline_from_baseline_item_with_margin_top__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Relative, size: Size { width: .Auto, height: .Length(30.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Auto, height: .Length(40.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Relative, align_items: AlignItems { keyword: .Baseline, safety: .Default }, grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(50.0)), GridTemplateComponent.single(TrackSizingFunction.length(50.0))], ..Style.default() }, [n1, n2])?
+    let n4 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(10.0), height: .Length(10.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Flex, direction: .Rtl, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 30.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 50.0, 20.0, 50.0, 30.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 40.0)?
+    assert_layout(tree, n3, 100.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, n4, 90.0, 30.0, 10.0, 10.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 100.0)?
+}
+
+priv layer Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHHHHHHHHHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "leaf_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, overflow: Point { x: .Scroll, y: .Visible }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(45.0), height: .Length(45.0) }, ..Style.default() })
+    provide { Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n0, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 45.0, 45.0)?
+}
+
+priv layer Ahem_leaf_overflow_scrollbars_affect_available_space_y_axis__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHHHHHHHHHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "leaf_leaf_overflow_scrollbars_affect_available_space_y_axis__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, overflow: Point { x: .Visible, y: .Scroll }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(45.0), height: .Length(45.0) }, ..Style.default() })
+    provide { Ahem_leaf_overflow_scrollbars_affect_available_space_y_axis__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n0, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 45.0, 45.0)?
+}
+
+test "leaf_leaf_overflow_scrollbars_overridden_by_available_space__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, overflow: Point { x: .Scroll, y: .Scroll }, scrollbar_width: 15.0, position: .Relative, flex_grow: 1.0, ..Style.default() })
+    let n1 = tree.new_with_children(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(2.0), height: .Length(4.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 2.0, 4.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 2.0, 4.0)?
+}
+
+test "leaf_leaf_overflow_scrollbars_overridden_by_max_size__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, overflow: Point { x: .Scroll, y: .Scroll }, scrollbar_width: 15.0, position: .Absolute, max_size: Size { width: .Length(2.0), height: .Length(4.0) }, ..Style.default() })
+    tree.compute_layout(n0, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 2.0, 4.0)?
+}
+
+test "leaf_leaf_overflow_scrollbars_overridden_by_size__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, overflow: Point { x: .Scroll, y: .Scroll }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(2.0), height: .Length(4.0) }, ..Style.default() })
+    tree.compute_layout(n0, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 2.0, 4.0)?
+}
+
+priv layer Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__content_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHHHHHHHHHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "leaf_leaf_overflow_scrollbars_affect_available_space_x_axis__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, overflow: Point { x: .Scroll, y: .Visible }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(45.0), height: .Length(45.0) }, ..Style.default() })
+    provide { Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__content_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n0, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 45.0, 45.0)?
+}
+
+priv layer Ahem_leaf_overflow_scrollbars_affect_available_space_y_axis__content_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHHHHHHHHHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "leaf_leaf_overflow_scrollbars_affect_available_space_y_axis__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, overflow: Point { x: .Visible, y: .Scroll }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(45.0), height: .Length(45.0) }, ..Style.default() })
+    provide { Ahem_leaf_overflow_scrollbars_affect_available_space_y_axis__content_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n0, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 45.0, 45.0)?
+}
+
+priv layer Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_rtl(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHHHHHHHHHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "leaf_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, overflow: Point { x: .Scroll, y: .Visible }, scrollbar_width: 15.0, position: .Absolute, size: Size { width: .Length(45.0), height: .Length(45.0) }, ..Style.default() })
+    provide { Ahem_leaf_overflow_scrollbars_affect_available_space_x_axis__border_box_rtl(n0) } {
+        tree.compute_layout_with_leaf(n0, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 45.0, 45.0)?
+}
+
+test "block_block_height_stretch_margins_flow_root__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Stretch }, margin: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .FlowRoot, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(100.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Auto }, ..Style.default() }, [n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.0, 10.0, 80.0, 80.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "block_block_height_stretch_margins_flow_root_child__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .FlowRoot, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Stretch }, margin: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(100.0) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Auto }, ..Style.default() }, [n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.0, 0.0, 80.0, 100.0)?
+    assert_layout(tree, n1, 0.0, 10.0, 100.0, 100.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 110.0)?
+}
+
+test "block_block_margin_y_collapse_complex__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-5.0), bottom: .Length(-5.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(7.0), bottom: .Length(3.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-6.0), bottom: .Length(9.0) }, ..Style.default() })
+    let n4 = tree.new_with_children(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() }, [n1, n2, n3])?
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-5.0), bottom: .Length(-5.0) }, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(-10.0), bottom: .Length(-10.0) }, ..Style.default() })
+    let n7 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n4, n5, n6])?
+    tree.compute_layout(n7, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, -5.0, 0.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 7.0, 0.0, 10.0)?
+    assert_layout(tree, n3, 0.0, -6.0, 0.0, 10.0)?
+    assert_layout(tree, n4, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n5, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n6, 0.0, -10.0, 50.0, 10.0)?
+    assert_layout(tree, n7, 0.0, 0.0, 50.0, 0.0)?
+}
+
+test "block_block_margin_y_collapse_through_blocked_by_border_top__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 20.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 30.0)?
+}
+
+test "block_block_margin_y_collapse_through_blocked_by_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(1.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 1.0)?
+    assert_layout(tree, n2, 0.0, 31.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 41.0)?
+}
+
+priv layer Ahem_block_margin_y_collapse_through_blocked_by_line_box__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "block_block_margin_y_collapse_through_blocked_by_line_box__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Auto }, ..Style.default() }, [n0, n1, n2])?
+    provide { Ahem_block_margin_y_collapse_through_blocked_by_line_box__border_box_ltr(n1) } {
+        tree.compute_layout_with_leaf(n3, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 40.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 50.0, 50.0)?
+}
+
+test "block_block_align_content_nested_independent__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(60.0) }, align_content: AlignContent { keyword: .Center, safety: .Default }, ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(10.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, ..Style.default() }, [n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 25.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 60.0)?
+    assert_layout(tree, n2, 0.0, 70.0, 50.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "block_block_align_content_safe_end_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(80.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(80.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_content: AlignContent { keyword: .End, safety: .Safe }, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 80.0)?
+    assert_layout(tree, n1, 0.0, 80.0, 50.0, 80.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "block_block_align_content_space_around__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(120.0) }, align_content: AlignContent { keyword: .SpaceAround, safety: .Default }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 30.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 50.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 70.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 120.0)?
+}
+
+test "block_block_align_content_space_between__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(120.0) }, align_content: AlignContent { keyword: .SpaceBetween, safety: .Default }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 40.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 120.0)?
+}
+
+test "block_block_absolute_aspect_ratio_aspect_ratio_overrides_height_of_full_inset__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, aspect_ratio: .Some(3.0), inset: Rect { left: .Percent(0.05), right: .Percent(0.05), top: .Percent(0.05), bottom: .Percent(0.05) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(400.0), height: .Length(300.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 15.0, 360.0, 120.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 400.0, 300.0)?
+}
+
+test "block_block_absolute_aspect_ratio_fill_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Percent(0.5), height: .Auto }, aspect_ratio: .Some(3.0), inset: Rect { left: .Percent(0.05), right: .Auto, top: .Percent(0.05), bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(400.0), height: .Length(300.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 15.0, 200.0, 67.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 400.0, 300.0)?
+}
+
+priv layer Ahem_block_absolute_aspect_ratio_fill_max_height__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH\u{200B}HHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "block_block_absolute_aspect_ratio_fill_max_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, max_size: Size { width: .Length(50.0), height: .Auto }, aspect_ratio: .Some(3.0), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(400.0), height: .Length(300.0) }, ..Style.default() }, [n0])?
+    provide { Ahem_block_absolute_aspect_ratio_fill_max_height__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n1, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 17.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 400.0, 300.0)?
+}
+
+test "block_block_absolute_child_with_margin_y__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(7.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(7.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(9.0), height: .Length(9.0) }, margin: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(10.0), bottom: .Length(5.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(37.0) }, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 7.0, 9.0, 9.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 9.0, 9.0)?
+    assert_layout(tree, n2, 0.0, 10.0, 9.0, 9.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 20.0, 37.0)?
+}

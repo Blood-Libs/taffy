@@ -1,0 +1,235 @@
+/// Shared CSS Box Alignment, baseline helpers, and sizing keyword resolution.
+namespace taffy
+
+/// Computes the first baseline of a child box, accounting for scroll container clamping.
+priv fn child_first_baseline(first_baseline: Option<f32>, height: f32, overflow_y: Overflow) -> Option<f32> {
+    if overflow_y.is_scroll_container() {
+        let base = first_baseline ?? height
+        .Some(base.min(height).max(0.0))
+    } else {
+        first_baseline
+    }
+}
+
+/// Resolves `safe`/`unsafe` fallback for self-level alignment (`align-self` / `justify-self`).
+priv fn resolve_self_alignment_safety(alignment: AlignItems, overflows: bool) -> AlignItemsKeyword {
+    if alignment.safety is .Safe && overflows {
+        .Start
+    } else {
+        alignment.keyword
+    }
+}
+
+/// Resolves CSS Box Alignment fallbacks for `align-content` / `justify-content`.
+priv fn apply_alignment_fallback(
+    free_space: f32,
+    num_items: u64,
+    alignment_mode: AlignContent,
+) -> AlignContentKeyword {
+    let keyword: AlignContentKeyword = match alignment_mode.keyword {
+        .Normal => .Stretch,
+        k => k,
+    }
+    let is_safe = alignment_mode.safety is .Safe
+
+    if num_items <= 1 || free_space <= 0.0 {
+        match keyword {
+            .Stretch => {
+                keyword = .FlexStart
+            },
+            .SpaceBetween => {
+                keyword = .FlexStart
+                is_safe = true
+            },
+            .SpaceAround | .SpaceEvenly => {
+                keyword = .Center
+                is_safe = true
+            },
+            _ => {},
+        }
+    }
+
+    if free_space <= 0.0 && is_safe {
+        keyword = .Start
+    }
+
+    keyword
+}
+
+/// Computes leading or inter-item alignment offset for Flexbox and CSS Grid content alignment.
+priv fn compute_alignment_offset(
+    free_space: f32,
+    num_items: u64,
+    gap: f32,
+    alignment_mode: AlignContentKeyword,
+    layout_is_flex_reversed: bool,
+    is_first: bool,
+) -> f32 {
+    if is_first {
+        match alignment_mode {
+            .Start => 0.0,
+            .FlexStart => if layout_is_flex_reversed { free_space } else { 0.0 },
+            .End => free_space,
+            .FlexEnd => if layout_is_flex_reversed { 0.0 } else { free_space },
+            .Center => free_space / 2.0,
+            .Normal | .Stretch | .SpaceBetween => 0.0,
+            .SpaceAround => {
+                if free_space >= 0.0 {
+                    (free_space / num_items.to_f32()) / 2.0
+                } else {
+                    free_space / 2.0
+                }
+            },
+            .SpaceEvenly => {
+                if free_space >= 0.0 {
+                    free_space / (num_items + 1).to_f32()
+                } else {
+                    free_space / 2.0
+                }
+            },
+        }
+    } else {
+        let pos_free = free_space.max(0.0)
+        let extra = match alignment_mode {
+            .SpaceBetween => pos_free / (num_items - 1).to_f32(),
+            .SpaceAround => pos_free / num_items.to_f32(),
+            .SpaceEvenly => pos_free / (num_items + 1).to_f32(),
+            _ => 0.0,
+        }
+        gap + extra
+    }
+}
+
+/// How a CSS sizing keyword (`min-content`, `max-content`, `fit-content`, `stretch`) resolves.
+@derive(Copy, Eq, Show)
+priv enum SizingKeywordResolution {
+    Measure(AvailableSpace)
+    Exact(f32)
+}
+
+/// Resolves a sizing keyword on `Dimension` for one axis.
+priv fn resolve_sizing_keyword(
+    dim: Dimension,
+    stretch_size: Option<f32>,
+    percent_resolution_basis: Option<f32>,
+) -> Option<SizingKeywordResolution> {
+    match dim {
+        .MinContent => .Some(.Measure(.MinContent)),
+        .MaxContent => .Some(.Measure(.MaxContent)),
+        .FitContentPx(v) => .Some(.Measure(.Definite(v))),
+        .FitContentPercent(p) => match percent_resolution_basis {
+            .Some(basis) => .Some(.Measure(.Definite(basis * p))),
+            .None => .None,
+        },
+        .FitContent => match stretch_size {
+            .Some(sz) => .Some(.Measure(.Definite(sz))),
+            .None => .None,
+        },
+        .Stretch => match stretch_size {
+            .Some(sz) => .Some(.Exact(sz)),
+            .None => .None,
+        },
+        _ => .None,
+    }
+}
+
+/// Output of `resolve_absolute_sizing_keywords`.
+@derive(Copy, Eq, Show)
+priv struct AbsoluteSizingKeywordsResult {
+    known_dimensions: Size<Option<f32>>
+    height_is_measured: bool
+}
+
+/// Resolves sizing keywords on an out-of-flow box.
+priv fn resolve_absolute_sizing_keywords(
+    mut tree: TaffyTree,
+    node: NodeId,
+    known_dimensions: Size<Option<f32>>,
+    size_style: Size<Dimension>,
+    area_size: Size<f32>,
+    inset: Rect<Option<f32>>,
+    margin: Rect<Option<f32>>,
+    sizing_mode: SizingMode,
+) -> AbsoluteSizingKeywordsResult needs { LeafMeasure } {
+    let stretch_size = Size {
+        width: (area_size.width
+            - (inset.left ?? 0.0)
+            - (inset.right ?? 0.0)
+            - (margin.left ?? 0.0)
+            - (margin.right ?? 0.0)).max(0.0),
+        height: (area_size.height
+            - (inset.top ?? 0.0)
+            - (inset.bottom ?? 0.0)
+            - (margin.top ?? 0.0)
+            - (margin.bottom ?? 0.0)).max(0.0),
+    }
+
+    let kw_width: Option<SizingKeywordResolution> = if known_dimensions.width is .None {
+        resolve_sizing_keyword(size_style.width, .Some(stretch_size.width), .Some(area_size.width))
+    } else {
+        .None
+    }
+    let kw_height: Option<SizingKeywordResolution> = if known_dimensions.height is .None {
+        resolve_sizing_keyword(size_style.height, .Some(stretch_size.height), .Some(area_size.height))
+    } else {
+        .None
+    }
+    let height_is_measured = kw_height is .Some(.Measure(_))
+    let kd = known_dimensions
+    let area_opt: Size<Option<f32>> = Size { width: .Some(area_size.width), height: .Some(area_size.height) }
+
+    match (kw_width, kw_height) {
+        (.Some(.Measure(av_w)), .Some(.Measure(av_h))) => {
+            let measured = measure_child_size_both(
+                mut tree,
+                node,
+                Size.none(),
+                area_opt,
+                Size { width: av_w, height: av_h },
+                sizing_mode,
+                Line.both_false(),
+            )
+            kd = Size { width: .Some(measured.width), height: .Some(measured.height) }
+        },
+        _ => {
+            if kw_width is .Some(res_w) {
+                kd.width = .Some(match res_w {
+                    .Exact(w) => w,
+                    .Measure(av_w) => measure_child_size(
+                        mut tree,
+                        node,
+                        kd,
+                        area_opt,
+                        Size { width: av_w, height: .Definite(stretch_size.height) },
+                        sizing_mode,
+                        .Horizontal,
+                        Line.both_false(),
+                    ),
+                })
+            }
+            if kw_height is .Some(res_h) {
+                kd.height = .Some(match res_h {
+                    .Exact(h) => h,
+                    .Measure(av_h) => {
+                        let w_av = match kd.width {
+                            .Some(w) => AvailableSpace.Definite(w),
+                            .None => AvailableSpace.Definite(stretch_size.width),
+                        }
+                        measure_child_size(
+                            mut tree,
+                            node,
+                            kd,
+                            area_opt,
+                            Size { width: w_av, height: av_h },
+                            sizing_mode,
+                            .Vertical,
+                            Line.both_false(),
+                        )
+                    },
+                })
+            }
+        },
+    }
+
+    AbsoluteSizingKeywordsResult { known_dimensions: kd, height_is_measured }
+}

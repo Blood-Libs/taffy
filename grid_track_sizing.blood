@@ -1,0 +1,1364 @@
+/// CSS Grid §11 Track Sizing Algorithm (intrinsic sizing, maximize, `fr` expansion, auto stretch).
+namespace taffy
+
+priv fn avail_compute_free_space(avail: AvailableSpace, used_space: f32) -> f32 {
+    match avail {
+        .Definite(v) => (v - used_space).max(0.0),
+        .MaxContent => std.f32.INFINITY,
+        .MinContent => 0.0,
+    }
+}
+
+/// Converts origin-zero placements on `items` into interleaved track-vector indexes.
+priv fn resolve_item_track_indexes(
+    mut items: Vec<GridItem>,
+    column_counts: TrackCounts,
+    row_counts: TrackCounts,
+) {
+    for i in 0..items.len() {
+        items[i].column_indexes = Line {
+            start: oz_into_track_vec_index(items[i].column.start, column_counts).to_u16(),
+            end: oz_into_track_vec_index(items[i].column.end, column_counts).to_u16(),
+        }
+        items[i].row_indexes = Line {
+            start: oz_into_track_vec_index(items[i].row.start, row_counts).to_u16(),
+            end: oz_into_track_vec_index(items[i].row.end, row_counts).to_u16(),
+        }
+    }
+}
+
+/// Records for every item whether it crosses flexible or intrinsic tracks in each axis.
+priv fn determine_if_item_crosses_flexible_or_intrinsic_tracks(
+    mut items: Vec<GridItem>,
+    columns: [GridTrack],
+    rows: [GridTrack],
+) {
+    for i in 0..items.len() {
+        let col_flex = false
+        let col_intr = false
+        let c_start = grid_item_track_range_start(items[i], .Inline)
+        let c_end = grid_item_track_range_end(items[i], .Inline)
+        let c = c_start
+        while c < c_end && c < columns.len() {
+            if grid_track_is_flexible(columns[c]) { col_flex = true }
+            if grid_track_has_intrinsic_sizing_function(columns[c]) { col_intr = true }
+            c = c + 1
+        }
+        items[i].crosses_flexible_column = col_flex
+        items[i].crosses_intrinsic_column = col_intr
+
+        let row_flex = false
+        let row_intr = false
+        let r_start = grid_item_track_range_start(items[i], .Block)
+        let r_end = grid_item_track_range_end(items[i], .Block)
+        let r = r_start
+        while r < r_end && r < rows.len() {
+            if grid_track_is_flexible(rows[r]) { row_flex = true }
+            if grid_track_has_intrinsic_sizing_function(rows[r]) { row_intr = true }
+            r = r + 1
+        }
+        items[i].crosses_flexible_row = row_flex
+        items[i].crosses_intrinsic_row = row_intr
+    }
+}
+
+priv fn compute_alignment_gutter_adjustment(
+    alignment: AlignContent,
+    axis_inner_node_size: Option<f32>,
+    tracks: [GridTrack],
+    use_base_size: bool,
+) -> f32 {
+    if tracks.len() <= 3 {
+        return 0.0
+    }
+    let outer_w: u64 = match alignment.keyword {
+        .Start | .FlexStart | .End | .FlexEnd | .Center | .SpaceAround | .SpaceEvenly => 1,
+        _ => 0,
+    }
+    let inner_w: u64 = match alignment.keyword {
+        .SpaceBetween | .SpaceEvenly => 1,
+        .SpaceAround => 2,
+        _ => 0,
+    }
+    if inner_w == 0 {
+        return 0.0
+    }
+    let .Some(inner_sz) = axis_inner_node_size else { return 0.0 }
+    let sum: f32 = 0.0
+    for tr in tracks {
+        match estimate_other_track_size(tr, .Some(inner_sz), use_base_size) {
+            .Some(v) => { sum = sum + v },
+            .None => return 0.0,
+        }
+    }
+    let free = (inner_sz - sum).max(0.0)
+    let inner_gutter_count = (tracks.len() - 3) / 2
+    let weighted = inner_gutter_count * inner_w + 2 * outer_w
+    if weighted == 0 {
+        0.0
+    } else {
+        (free / weighted.to_f32()) * inner_w.to_f32()
+    }
+}
+
+@derive(Copy, Eq, Show)
+priv enum IntrinsicContributionType {
+    Minimum
+    Maximum
+}
+
+@derive(Copy, Eq, Show)
+priv enum TrackFilter {
+    All
+    IntrinsicMin
+    MinOrMaxContentMin
+    AutoMinNotMinContentMax
+    MaxContentMin
+    IntrinsicMax
+    MaxContentAlikeMax
+    IntrinsicMaxGrowable
+    MaxContentAlikeMaxGrowable
+    BeyondLimitMin
+    BeyondLimitMax
+}
+
+@derive(Copy, Eq, Show)
+priv enum TrackProp {
+    BaseSize
+    GrowthLimitOrBaseSize
+}
+
+@derive(Copy, Eq, Show)
+priv enum TrackLimit {
+    GrowthLimit
+    FitContentLimitedGrowthLimit
+    FitContentLimit
+    Infinity
+}
+
+priv fn track_matches_filter(
+    track: GridTrack,
+    filter: TrackFilter,
+    axis_inner_node_size: Option<f32>,
+    is_flex_only: bool,
+) -> bool {
+    if is_flex_only && !grid_track_is_flexible(track) {
+        return false
+    }
+    match filter {
+        .All => true,
+        .IntrinsicMin => track.min_track_sizing_function.definite_value(axis_inner_node_size) is .None,
+        .MinOrMaxContentMin => track.min_track_sizing_function.is_min_or_max_content(),
+        .AutoMinNotMinContentMax => {
+            (track.min_track_sizing_function is .Auto) && !(track.max_track_sizing_function is .MinContent)
+        },
+        .MaxContentMin => track.min_track_sizing_function is .MaxContent,
+        .IntrinsicMax => track.max_track_sizing_function.definite_value(axis_inner_node_size) is .None,
+        .MaxContentAlikeMax => {
+            track.max_track_sizing_function.is_max_content_alike()
+                || (track.max_track_sizing_function.uses_percentage() && axis_inner_node_size is .None)
+        },
+        .IntrinsicMaxGrowable => {
+            (track.max_track_sizing_function.definite_value(axis_inner_node_size) is .None)
+                && (track.infinitely_growable || track.growth_limit == std.f32.INFINITY)
+        },
+        .MaxContentAlikeMaxGrowable => {
+            let mca = track.max_track_sizing_function.is_max_content_alike()
+                || (track.max_track_sizing_function.uses_percentage() && axis_inner_node_size is .None)
+            mca && (track.infinitely_growable || track.growth_limit == std.f32.INFINITY)
+        },
+        .BeyondLimitMin => track.max_track_sizing_function.is_intrinsic(),
+        .BeyondLimitMax => track.max_track_sizing_function.is_max_or_fit_content(),
+    }
+}
+
+priv fn track_get_prop(track: GridTrack, prop: TrackProp) -> f32 {
+    match prop {
+        .BaseSize => track.base_size,
+        .GrowthLimitOrBaseSize => {
+            if track.growth_limit == std.f32.INFINITY { track.base_size } else { track.growth_limit }
+        },
+    }
+}
+
+priv fn track_get_limit(track: GridTrack, lim: TrackLimit) -> f32 {
+    match lim {
+        .GrowthLimit => track.growth_limit,
+        .FitContentLimitedGrowthLimit => grid_track_fit_content_limited_growth_limit(track),
+        .FitContentLimit => track.resolved_fit_content_limit,
+        .Infinity => std.f32.INFINITY,
+    }
+}
+
+priv fn track_proportion(track: GridTrack, use_flex_factor: bool) -> f32 {
+    if use_flex_factor { grid_track_flex_factor(track) } else { 1.0 }
+}
+
+priv fn flush_planned_base_size_increases(mut tracks: Vec<GridTrack>) {
+    for i in 0..tracks.len() {
+        tracks[i].base_size = tracks[i].base_size + tracks[i].base_size_planned_increase
+        tracks[i].base_size_planned_increase = 0.0
+    }
+}
+
+priv fn flush_planned_growth_limit_increases(mut tracks: Vec<GridTrack>, set_infinitely_growable: bool) {
+    for i in 0..tracks.len() {
+        if tracks[i].growth_limit_planned_increase > 0.0 {
+            if tracks[i].growth_limit == std.f32.INFINITY {
+                tracks[i].growth_limit = tracks[i].base_size + tracks[i].growth_limit_planned_increase
+            } else {
+                tracks[i].growth_limit = tracks[i].growth_limit + tracks[i].growth_limit_planned_increase
+            }
+            tracks[i].infinitely_growable = set_infinitely_growable
+        } else {
+            tracks[i].infinitely_growable = false
+        }
+        tracks[i].growth_limit_planned_increase = 0.0
+    }
+}
+
+priv fn initialize_track_sizes(mut axis_tracks: Vec<GridTrack>, axis_inner_node_size: Option<f32>) {
+    for i in 0..axis_tracks.len() {
+        let base = axis_tracks[i].min_track_sizing_function.definite_value(axis_inner_node_size) ?? 0.0
+        let gl = axis_tracks[i].max_track_sizing_function.definite_value(axis_inner_node_size) ?? std.f32.INFINITY
+        axis_tracks[i].base_size = base
+        axis_tracks[i].growth_limit = if gl < base { base } else { gl }
+    }
+}
+
+priv fn resolve_grid_item_baselines(
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    mut items: Vec<GridItem>,
+    inner_node_size: Size<Option<f32>>,
+) needs { LeafMeasure } {
+    if items.is_empty() {
+        return
+    }
+    let other_axis = axis.other()
+    let order: Vec<u64> = Vec.with_capacity(items.len())
+    for i in 0..items.len() {
+        order.push(i)
+    }
+    // Insertion sort by other_axis start line
+    let k: u64 = 1
+    while k < order.len() {
+        let key_idx = order[k]
+        let key_start = grid_item_placement(items[key_idx], other_axis).start.v
+        let j = k
+        while j > 0 && grid_item_placement(items[order[j - 1]], other_axis).start.v > key_start {
+            order[j] = order[j - 1]
+            j = j - 1
+        }
+        order[j] = key_idx
+        k = k + 1
+    }
+
+    let pos: u64 = 0
+    while pos < order.len() {
+        let cur_row = grid_item_placement(items[order[pos]], other_axis).start.v
+        let group_end = pos
+        let baseline_count: u64 = 0
+        while group_end < order.len() && grid_item_placement(items[order[group_end]], other_axis).start.v == cur_row {
+            if grid_item_participates_in_baseline(items[order[group_end]]) {
+                baseline_count = baseline_count + 1
+            }
+            group_end = group_end + 1
+        }
+
+        if baseline_count > 1 {
+            let max_mb_base: f32 = std.f32.NEG_INFINITY
+            for p in pos..group_end {
+                let idx = order[p]
+                if !grid_item_participates_in_baseline(items[idx]) {
+                    continue
+                }
+                let out = perform_child_layout(
+                    mut tree,
+                    items[idx].node,
+                    Size.none(),
+                    inner_node_size,
+                    AvailableSpace.size_min_content(),
+                    .InherentSize,
+                    Line.both_false(),
+                )
+                let h = out.size.height
+                let b = child_first_baseline(out.baselines.first, h, items[idx].overflow.y) ?? h
+                items[idx].baseline = .Some(b)
+                let mb = b + items[idx].margin.top.resolve_or_zero(inner_node_size.width)
+                if mb > max_mb_base {
+                    max_mb_base = mb
+                }
+            }
+            for p in pos..group_end {
+                let idx = order[p]
+                if grid_item_participates_in_baseline(items[idx]) {
+                    let mb = (items[idx].baseline ?? 0.0)
+                        + items[idx].margin.top.resolve_or_zero(inner_node_size.width)
+                    items[idx].baseline_shim = max_mb_base - mb
+                    items[idx].known_dimensions_cache = .None
+                }
+            }
+        }
+        pos = group_end
+    }
+}
+
+priv fn distribute_space_up_to_limits(
+    initial_space: f32,
+    mut tracks: Vec<GridTrack>,
+    range_start: u64,
+    range_end: u64,
+    filter: TrackFilter,
+    extra_filter: TrackFilter,
+    axis_inner_node_size: Option<f32>,
+    is_flex_only: bool,
+    use_flex_factor: bool,
+    prop: TrackProp,
+    lim: TrackLimit,
+) -> f32 {
+    let threshold: f32 = 0.01
+    let r_end = if range_end < tracks.len() { range_end } else { tracks.len() }
+    let max_iters = (if r_end > range_start { r_end - range_start } else { 0 }) + 1
+    let space = initial_space
+
+    for _ in 0..max_iters {
+        if space <= threshold {
+            break
+        }
+        let prop_sum: f32 = 0.0
+        let min_increase_limit: f32 = std.f32.INFINITY
+        let found_any = false
+        for i in range_start..r_end {
+            let tr = tracks[i]
+            if !track_matches_filter(tr, filter, axis_inner_node_size, is_flex_only) {
+                continue
+            }
+            if !track_matches_filter(tr, extra_filter, axis_inner_node_size, false) {
+                continue
+            }
+            let cur_v = track_get_prop(tr, prop) + tr.item_incurred_increase
+            let lim_v = track_get_limit(tr, lim)
+            if cur_v < lim_v {
+                let p = track_proportion(tr, use_flex_factor)
+                prop_sum = prop_sum + p
+                if p > 0.0 {
+                    let cand = (lim_v - cur_v) / p
+                    if !found_any || cand < min_increase_limit {
+                        min_increase_limit = cand
+                        found_any = true
+                    }
+                }
+            }
+        }
+        if prop_sum == 0.0 || !found_any {
+            break
+        }
+        let iter_inc = min_increase_limit.min(space / prop_sum)
+        for i in range_start..r_end {
+            let tr = tracks[i]
+            if !track_matches_filter(tr, filter, axis_inner_node_size, is_flex_only) {
+                continue
+            }
+            if !track_matches_filter(tr, extra_filter, axis_inner_node_size, false) {
+                continue
+            }
+            let inc = iter_inc * track_proportion(tr, use_flex_factor)
+            let cur_v = track_get_prop(tr, prop) + tr.item_incurred_increase
+            let lim_v = track_get_limit(tr, lim)
+            if inc > 0.0 && cur_v + inc <= lim_v + threshold {
+                tracks[i].item_incurred_increase = tracks[i].item_incurred_increase + inc
+                space = space - inc
+            }
+        }
+    }
+    space
+}
+
+priv fn distribute_item_space_to_base_size(
+    is_flex: bool,
+    space: f32,
+    mut tracks: Vec<GridTrack>,
+    range_start: u64,
+    range_end: u64,
+    filter: TrackFilter,
+    axis_inner_node_size: Option<f32>,
+    lim: TrackLimit,
+    contrib_type: IntrinsicContributionType,
+) {
+    if space == 0.0 {
+        return
+    }
+    let r_end = if range_end < tracks.len() { range_end } else { tracks.len() }
+    let any_affected = false
+    let flex_sum: f32 = 0.0
+    let track_sizes: f32 = 0.0
+    for i in range_start..r_end {
+        track_sizes = track_sizes + tracks[i].base_size
+        if track_matches_filter(tracks[i], filter, axis_inner_node_size, is_flex) {
+            any_affected = true
+            if is_flex {
+                flex_sum = flex_sum + grid_track_flex_factor(tracks[i])
+            }
+        }
+    }
+    if !any_affected {
+        return
+    }
+    let use_flex_factor = is_flex && flex_sum > 0.0
+    let extra_space = (space - track_sizes).max(0.0)
+    let remaining = distribute_space_up_to_limits(
+        extra_space,
+        mut tracks,
+        range_start,
+        r_end,
+        filter,
+        .All,
+        axis_inner_node_size,
+        is_flex,
+        use_flex_factor,
+        .BaseSize,
+        lim,
+    )
+
+    if remaining > 0.000001 {
+        let beyond_filter: TrackFilter = match contrib_type {
+            .Minimum => .BeyondLimitMin,
+            .Maximum => .BeyondLimitMax,
+        }
+        let count_matching: u64 = 0
+        for i in range_start..r_end {
+            if track_matches_filter(tracks[i], filter, axis_inner_node_size, is_flex)
+                && track_matches_filter(tracks[i], beyond_filter, axis_inner_node_size, false)
+            {
+                count_matching = count_matching + 1
+            }
+        }
+        let eff_beyond: TrackFilter = if count_matching > 0 { beyond_filter } else { .All }
+        let _ = distribute_space_up_to_limits(
+            remaining,
+            mut tracks,
+            range_start,
+            r_end,
+            filter,
+            eff_beyond,
+            axis_inner_node_size,
+            is_flex,
+            use_flex_factor,
+            .BaseSize,
+            .FitContentLimit,
+        )
+    }
+
+    for i in range_start..r_end {
+        if tracks[i].item_incurred_increase > tracks[i].base_size_planned_increase {
+            tracks[i].base_size_planned_increase = tracks[i].item_incurred_increase
+        }
+        tracks[i].item_incurred_increase = 0.0
+    }
+}
+
+priv fn distribute_item_space_to_growth_limit(
+    space: f32,
+    mut tracks: Vec<GridTrack>,
+    range_start: u64,
+    range_end: u64,
+    filter: TrackFilter,
+    growable_filter: TrackFilter,
+    axis_inner_node_size: Option<f32>,
+) {
+    if space == 0.0 {
+        return
+    }
+    let r_end = if range_end < tracks.len() { range_end } else { tracks.len() }
+    let any_affected = false
+    let track_sizes: f32 = 0.0
+    for i in range_start..r_end {
+        let tr = tracks[i]
+        track_sizes = track_sizes + (if tr.growth_limit == std.f32.INFINITY { tr.base_size } else { tr.growth_limit })
+        if track_matches_filter(tr, filter, axis_inner_node_size, false) {
+            any_affected = true
+        }
+    }
+    if !any_affected {
+        return
+    }
+    let extra_space = (space - track_sizes).max(0.0)
+    let remaining = distribute_space_up_to_limits(
+        extra_space,
+        mut tracks,
+        range_start,
+        r_end,
+        growable_filter,
+        .All,
+        axis_inner_node_size,
+        false,
+        false,
+        .GrowthLimitOrBaseSize,
+        .FitContentLimit,
+    )
+    if remaining > 0.0 {
+        let _ = distribute_space_up_to_limits(
+            remaining,
+            mut tracks,
+            range_start,
+            r_end,
+            filter,
+            .All,
+            axis_inner_node_size,
+            false,
+            false,
+            .GrowthLimitOrBaseSize,
+            .FitContentLimit,
+        )
+    }
+    for i in range_start..r_end {
+        if tracks[i].item_incurred_increase > tracks[i].growth_limit_planned_increase {
+            tracks[i].growth_limit_planned_increase = tracks[i].item_incurred_increase
+        }
+        tracks[i].item_incurred_increase = 0.0
+    }
+}
+
+priv fn item_min_content_outer(
+    mut tree: TaffyTree,
+    mut item: GridItem,
+    axis: AbstractAxis,
+    other_axis_tracks: [GridTrack],
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) -> f32 needs { LeafMeasure } {
+    let area = grid_item_grid_area_size_cached(mut item, axis, other_axis_tracks, inner_node_size, use_base_size)
+    let avail = size_opt_set_abstract(area, axis, .None)
+    let margins = grid_item_margins_with_baseline_shims(item, avail.width)
+    let c = grid_item_min_content_contribution_cached(mut item, axis, mut tree, area, avail)
+    c + size_f32_get_abstract(margins, axis)
+}
+
+priv fn item_max_content_outer(
+    mut tree: TaffyTree,
+    mut item: GridItem,
+    axis: AbstractAxis,
+    other_axis_tracks: [GridTrack],
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) -> f32 needs { LeafMeasure } {
+    let area = grid_item_grid_area_size_cached(mut item, axis, other_axis_tracks, inner_node_size, use_base_size)
+    let avail = size_opt_set_abstract(area, axis, .None)
+    let margins = grid_item_margins_with_baseline_shims(item, avail.width)
+    let c = grid_item_max_content_contribution_cached(mut item, axis, mut tree, area, avail)
+    c + size_f32_get_abstract(margins, axis)
+}
+
+priv fn item_minimum_outer(
+    mut tree: TaffyTree,
+    mut item: GridItem,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    other_axis_tracks: [GridTrack],
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) -> f32 needs { LeafMeasure } {
+    let area = grid_item_grid_area_size_cached(mut item, axis, other_axis_tracks, inner_node_size, use_base_size)
+    let avail = size_opt_set_abstract(area, axis, .None)
+    let margins = grid_item_margins_with_baseline_shims(item, avail.width)
+    let c = grid_item_minimum_contribution_cached(mut item, mut tree, axis, axis_tracks, area, inner_node_size)
+    c + size_f32_get_abstract(margins, axis)
+}
+
+priv fn item_spans_matching(
+    item: GridItem,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    filter: TrackFilter,
+    axis_inner_node_size: Option<f32>,
+) -> bool {
+    let r_start = grid_item_track_range_start(item, axis)
+    let r_end = grid_item_track_range_end(item, axis)
+    let i = r_start
+    while i < r_end && i < axis_tracks.len() {
+        if track_matches_filter(axis_tracks[i], filter, axis_inner_node_size, false) {
+            return true
+        }
+        i = i + 1
+    }
+    false
+}
+
+priv fn resolve_intrinsic_track_sizes(
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    mut axis_tracks: Vec<GridTrack>,
+    other_axis_tracks: [GridTrack],
+    mut items: Vec<GridItem>,
+    axis_available_grid_space: AvailableSpace,
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) needs { LeafMeasure } {
+    // Partition into non-flex (sorted by span ascending) followed by flex items
+    let non_flex: Vec<u64> = Vec.new()
+    let flex_list: Vec<u64> = Vec.new()
+    for i in 0..items.len() {
+        if grid_item_crosses_flex(items[i], axis) {
+            flex_list.push(i)
+        } else {
+            non_flex.push(i)
+        }
+    }
+    // Insertion sort non_flex by span ascending
+    let k: u64 = 1
+    while k < non_flex.len() {
+        let key_idx = non_flex[k]
+        let key_span = grid_item_span(items[key_idx], axis)
+        let j = k
+        while j > 0 && grid_item_span(items[non_flex[j - 1]], axis) > key_span {
+            non_flex[j] = non_flex[j - 1]
+            j = j - 1
+        }
+        non_flex[j] = key_idx
+        k = k + 1
+    }
+
+    let ordered: Vec<u64> = Vec.with_capacity(items.len())
+    for idx in non_flex {
+        ordered.push(idx)
+    }
+    for idx in flex_list {
+        ordered.push(idx)
+    }
+
+    let axis_inner = size_opt_get_abstract(inner_node_size, axis)
+    let cursor: u64 = 0
+    while cursor < ordered.len() {
+        let first_idx = ordered[cursor]
+        let is_flex = grid_item_crosses_flex(items[first_idx], axis)
+        let batch_span = grid_item_span(items[first_idx], axis)
+        let batch_end = if is_flex {
+            ordered.len()
+        } else {
+            let e = cursor
+            while e < ordered.len() {
+                let id = ordered[e]
+                if grid_item_crosses_flex(items[id], axis) || grid_item_span(items[id], axis) > batch_span {
+                    break
+                }
+                e = e + 1
+            }
+            e
+        }
+
+        // Fast path: non-flex items spanning 1 track
+        if !is_flex && batch_span == 1u16 {
+            for p in cursor..batch_end {
+                let idx = ordered[p]
+                let track_idx = grid_item_placement_indexes(items[idx], axis).start.to_u64() + 1
+                if track_idx >= axis_tracks.len() {
+                    continue
+                }
+                let tr = axis_tracks[track_idx]
+                let item_ov = match axis {
+                    .Inline => items[idx].overflow.x,
+                    .Block => items[idx].overflow.y,
+                }
+                let new_base = match tr.min_track_sizing_function {
+                    .MinContent => tr.base_size.max(item_min_content_outer(
+                        mut tree,
+                        mut items[idx],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    )),
+                    .MaxContent => tr.base_size.max(item_max_content_outer(
+                        mut tree,
+                        mut items[idx],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    )),
+                    _ if grid_track_min_behaves_as_auto(tr, axis_inner) => {
+                        let sp = if (axis_available_grid_space is .MinContent | .MaxContent)
+                            && !item_ov.is_scroll_container()
+                        {
+                            let min_s = item_minimum_outer(
+                                mut tree,
+                                mut items[idx],
+                                axis,
+                                axis_tracks.view_of(),
+                                other_axis_tracks,
+                                inner_node_size,
+                                use_base_size,
+                            )
+                            let min_c = item_min_content_outer(
+                                mut tree,
+                                mut items[idx],
+                                axis,
+                                other_axis_tracks,
+                                inner_node_size,
+                                use_base_size,
+                            )
+                            let lim = tr.max_track_sizing_function.definite_limit(axis_inner)
+                            f32_maybe_min(min_c, lim).max(min_s)
+                        } else {
+                            item_minimum_outer(
+                                mut tree,
+                                mut items[idx],
+                                axis,
+                                axis_tracks.view_of(),
+                                other_axis_tracks,
+                                inner_node_size,
+                                use_base_size,
+                            )
+                        }
+                        tr.base_size.max(sp)
+                    },
+                    _ => tr.base_size,
+                }
+                axis_tracks[track_idx].base_size = new_base
+
+                let tr2 = axis_tracks[track_idx]
+                let max_fn = tr2.max_track_sizing_function
+                let fc_limit = tr2.resolved_fit_content_limit
+                let min_c_opt: Option<f32> = if grid_track_has_intrinsic_sizing_function(tr2) {
+                    .Some(item_min_content_outer(
+                        mut tree,
+                        mut items[idx],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    ))
+                } else {
+                    .None
+                }
+                let planned: Option<f32> = if max_fn.is_fit_content() {
+                    let max_c = item_max_content_outer(
+                        mut tree,
+                        mut items[idx],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    ).min(fc_limit)
+                    match min_c_opt {
+                        .Some(mc) if !item_ov.is_scroll_container() => .Some(mc.max(max_c)),
+                        _ => .Some(max_c),
+                    }
+                } else if max_fn.is_max_content_alike() || (max_fn.uses_percentage() && axis_inner is .None) {
+                    .Some(item_max_content_outer(
+                        mut tree,
+                        mut items[idx],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    ))
+                } else if max_fn.is_intrinsic() {
+                    min_c_opt
+                } else {
+                    .None
+                }
+                if planned is .Some(pl) {
+                    axis_tracks[track_idx].growth_limit_planned_increase =
+                        axis_tracks[track_idx].growth_limit_planned_increase.max(pl)
+                }
+            }
+            for t in 0..axis_tracks.len() {
+                if axis_tracks[t].growth_limit_planned_increase > 0.0 {
+                    if axis_tracks[t].growth_limit == std.f32.INFINITY {
+                        axis_tracks[t].growth_limit = axis_tracks[t].growth_limit_planned_increase
+                    } else {
+                        axis_tracks[t].growth_limit = axis_tracks[t].growth_limit.max(axis_tracks[t].growth_limit_planned_increase)
+                    }
+                }
+                axis_tracks[t].infinitely_growable = false
+                axis_tracks[t].growth_limit_planned_increase = 0.0
+                if axis_tracks[t].growth_limit < axis_tracks[t].base_size {
+                    axis_tracks[t].growth_limit = axis_tracks[t].base_size
+                }
+            }
+            cursor = batch_end
+            continue
+        }
+
+        // Multi-track span or flex batch:
+        // 1. Intrinsic minimums
+        for p in cursor..batch_end {
+            let idx = ordered[p]
+            if !grid_item_crosses_intrinsic(items[idx], axis) {
+                continue
+            }
+            let item_ov = match axis {
+                .Inline => items[idx].overflow.x,
+                .Block => items[idx].overflow.y,
+            }
+            let r_start = grid_item_track_range_start(items[idx], axis)
+            let r_end = grid_item_track_range_end(items[idx], axis)
+            let space = if (axis_available_grid_space is .MinContent | .MaxContent) && !item_ov.is_scroll_container() {
+                let min_s = item_minimum_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    axis_tracks.view_of(),
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+                let min_c = item_min_content_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+                let lim = grid_item_spanned_track_limit(items[idx], axis, axis_tracks.view_of(), axis_inner)
+                let lim_mc = f32_maybe_min(min_c, lim).max(min_s)
+                if is_flex {
+                    let inflexible_sz: f32 = 0.0
+                    let flex_sum: f32 = 0.0
+                    let ti = r_start
+                    while ti < r_end && ti < axis_tracks.len() {
+                        if grid_track_is_flexible(axis_tracks[ti]) {
+                            flex_sum = flex_sum + grid_track_flex_factor(axis_tracks[ti])
+                        } else {
+                            inflexible_sz = inflexible_sz + axis_tracks[ti].base_size
+                        }
+                        ti = ti + 1
+                    }
+                    let scale = flex_sum.min(1.0)
+                    let excess = (lim_mc - inflexible_sz).max(0.0)
+                    min_s.max(inflexible_sz + excess * scale)
+                } else {
+                    lim_mc
+                }
+            } else {
+                item_minimum_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    axis_tracks.view_of(),
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+            }
+            if space > 0.0 {
+                let lim_kind: TrackLimit = if item_ov.is_scroll_container() {
+                    .FitContentLimitedGrowthLimit
+                } else {
+                    .GrowthLimit
+                }
+                distribute_item_space_to_base_size(
+                    is_flex,
+                    space,
+                    mut axis_tracks,
+                    r_start,
+                    r_end,
+                    .IntrinsicMin,
+                    axis_inner,
+                    lim_kind,
+                    .Minimum,
+                )
+            }
+        }
+        flush_planned_base_size_increases(mut axis_tracks)
+
+        // 2. Content-based minimums
+        for p in cursor..batch_end {
+            let idx = ordered[p]
+            if !item_spans_matching(items[idx], axis, axis_tracks.view_of(), .MinOrMaxContentMin, axis_inner) {
+                continue
+            }
+            let space = item_min_content_outer(
+                mut tree,
+                mut items[idx],
+                axis,
+                other_axis_tracks,
+                inner_node_size,
+                use_base_size,
+            )
+            if space > 0.0 {
+                let item_ov = match axis {
+                    .Inline => items[idx].overflow.x,
+                    .Block => items[idx].overflow.y,
+                }
+                let lim_kind: TrackLimit = if item_ov.is_scroll_container() {
+                    .FitContentLimitedGrowthLimit
+                } else {
+                    .GrowthLimit
+                }
+                distribute_item_space_to_base_size(
+                    is_flex,
+                    space,
+                    mut axis_tracks,
+                    grid_item_track_range_start(items[idx], axis),
+                    grid_item_track_range_end(items[idx], axis),
+                    .MinOrMaxContentMin,
+                    axis_inner,
+                    lim_kind,
+                    .Minimum,
+                )
+            }
+        }
+        flush_planned_base_size_increases(mut axis_tracks)
+
+        // 3. Max-content minimums (under MaxContent constraint)
+        if axis_available_grid_space is .MaxContent {
+            for p in cursor..batch_end {
+                let idx = ordered[p]
+                let has_auto = item_spans_matching(items[idx], axis, axis_tracks.view_of(), .AutoMinNotMinContentMax, axis_inner)
+                let has_maxc = item_spans_matching(items[idx], axis, axis_tracks.view_of(), .MaxContentMin, axis_inner)
+                if !has_auto && !has_maxc {
+                    continue
+                }
+                let max_c = item_max_content_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+                let lim = grid_item_spanned_track_limit(items[idx], axis, axis_tracks.view_of(), axis_inner)
+                let space = f32_maybe_min(max_c, lim)
+                let r_start = grid_item_track_range_start(items[idx], axis)
+                let r_end = grid_item_track_range_end(items[idx], axis)
+                if is_flex {
+                    let inflexible_sz: f32 = 0.0
+                    let flex_sum: f32 = 0.0
+                    let ti = r_start
+                    while ti < r_end && ti < axis_tracks.len() {
+                        if grid_track_is_flexible(axis_tracks[ti]) {
+                            flex_sum = flex_sum + grid_track_flex_factor(axis_tracks[ti])
+                        } else {
+                            inflexible_sz = inflexible_sz + axis_tracks[ti].base_size
+                        }
+                        ti = ti + 1
+                    }
+                    let scale = flex_sum.min(1.0)
+                    space = inflexible_sz + (space - inflexible_sz).max(0.0) * scale
+                }
+                if space > 0.0 {
+                    if has_maxc {
+                        distribute_item_space_to_base_size(
+                            is_flex,
+                            space,
+                            mut axis_tracks,
+                            r_start,
+                            r_end,
+                            .MaxContentMin,
+                            axis_inner,
+                            .Infinity,
+                            .Maximum,
+                        )
+                    } else {
+                        distribute_item_space_to_base_size(
+                            is_flex,
+                            space,
+                            mut axis_tracks,
+                            r_start,
+                            r_end,
+                            .AutoMinNotMinContentMax,
+                            axis_inner,
+                            .FitContentLimitedGrowthLimit,
+                            .Maximum,
+                        )
+                    }
+                }
+            }
+            flush_planned_base_size_increases(mut axis_tracks)
+        }
+
+        // Max-content minimums (always for max-content min tracks)
+        for p in cursor..batch_end {
+            let idx = ordered[p]
+            if !item_spans_matching(items[idx], axis, axis_tracks.view_of(), .MaxContentMin, axis_inner) {
+                continue
+            }
+            let space = item_max_content_outer(
+                mut tree,
+                mut items[idx],
+                axis,
+                other_axis_tracks,
+                inner_node_size,
+                use_base_size,
+            )
+            if space > 0.0 {
+                distribute_item_space_to_base_size(
+                    is_flex,
+                    space,
+                    mut axis_tracks,
+                    grid_item_track_range_start(items[idx], axis),
+                    grid_item_track_range_end(items[idx], axis),
+                    .MaxContentMin,
+                    axis_inner,
+                    .GrowthLimit,
+                    .Maximum,
+                )
+            }
+        }
+        flush_planned_base_size_increases(mut axis_tracks)
+
+        // 4. Floor growth limit by base size
+        for t in 0..axis_tracks.len() {
+            if axis_tracks[t].growth_limit < axis_tracks[t].base_size {
+                axis_tracks[t].growth_limit = axis_tracks[t].base_size
+            }
+        }
+
+        // 5 & 6. Intrinsic & max-content maximums (non-flex only)
+        if !is_flex {
+            for p in cursor..batch_end {
+                let idx = ordered[p]
+                if !item_spans_matching(items[idx], axis, axis_tracks.view_of(), .IntrinsicMax, axis_inner) {
+                    continue
+                }
+                let space = item_min_content_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+                if space > 0.0 {
+                    distribute_item_space_to_growth_limit(
+                        space,
+                        mut axis_tracks,
+                        grid_item_track_range_start(items[idx], axis),
+                        grid_item_track_range_end(items[idx], axis),
+                        .IntrinsicMax,
+                        .IntrinsicMaxGrowable,
+                        axis_inner,
+                    )
+                }
+            }
+            flush_planned_growth_limit_increases(mut axis_tracks, true)
+
+            for p in cursor..batch_end {
+                let idx = ordered[p]
+                if !item_spans_matching(items[idx], axis, axis_tracks.view_of(), .MaxContentAlikeMax, axis_inner) {
+                    continue
+                }
+                let space = item_max_content_outer(
+                    mut tree,
+                    mut items[idx],
+                    axis,
+                    other_axis_tracks,
+                    inner_node_size,
+                    use_base_size,
+                )
+                if space > 0.0 {
+                    distribute_item_space_to_growth_limit(
+                        space,
+                        mut axis_tracks,
+                        grid_item_track_range_start(items[idx], axis),
+                        grid_item_track_range_end(items[idx], axis),
+                        .MaxContentAlikeMax,
+                        .MaxContentAlikeMaxGrowable,
+                        axis_inner,
+                    )
+                }
+            }
+            flush_planned_growth_limit_increases(mut axis_tracks, false)
+        }
+
+        cursor = batch_end
+    }
+
+    // Step 5: infinite growth limits fall back to base size
+    for t in 0..axis_tracks.len() {
+        if axis_tracks[t].growth_limit == std.f32.INFINITY {
+            axis_tracks[t].growth_limit = axis_tracks[t].base_size
+        }
+    }
+}
+
+priv fn maximise_tracks(mut axis_tracks: Vec<GridTrack>, axis_available_grid_space: AvailableSpace) {
+    let used: f32 = 0.0
+    for tr in axis_tracks {
+        used = used + tr.base_size
+    }
+    let free = avail_compute_free_space(axis_available_grid_space, used)
+    if free == std.f32.INFINITY {
+        for i in 0..axis_tracks.len() {
+            axis_tracks[i].base_size = axis_tracks[i].growth_limit
+        }
+    } else if free > 0.0 {
+        let len = axis_tracks.len()
+        let _ = distribute_space_up_to_limits(
+            free,
+            mut axis_tracks,
+            0,
+            len,
+            .All,
+            .All,
+            .None,
+            false,
+            false,
+            .BaseSize,
+            .FitContentLimitedGrowthLimit,
+        )
+        for i in 0..axis_tracks.len() {
+            axis_tracks[i].base_size = axis_tracks[i].base_size + axis_tracks[i].item_incurred_increase
+            axis_tracks[i].item_incurred_increase = 0.0
+        }
+    }
+}
+
+priv fn find_size_of_fr(tracks: [GridTrack], range_start: u64, range_end: u64, space_to_fill: f32) -> f32 {
+    if space_to_fill == 0.0 {
+        return 0.0
+    }
+    let r_end = if range_end < tracks.len() { range_end } else { tracks.len() }
+    let max_iters = (if r_end > range_start { r_end - range_start } else { 0 }) + 1
+    let hyp_fr = std.f32.INFINITY
+
+    for _ in 0..max_iters {
+        let used: f32 = 0.0
+        let naive_sum: f32 = 0.0
+        for i in range_start..r_end {
+            let tr = tracks[i]
+            if grid_track_is_flexible(tr) && grid_track_flex_factor(tr) * hyp_fr >= tr.base_size {
+                naive_sum = naive_sum + grid_track_flex_factor(tr)
+            } else {
+                used = used + tr.base_size
+            }
+        }
+        let leftover = space_to_fill - used
+        let flex_factor = naive_sum.max(1.0)
+        let prev_fr = hyp_fr
+        hyp_fr = leftover / flex_factor
+
+        let valid = for i in range_start..r_end {
+            let tr = tracks[i]
+            if grid_track_is_flexible(tr) {
+                let ff = grid_track_flex_factor(tr)
+                if !(ff * hyp_fr >= tr.base_size || ff * prev_fr < tr.base_size) {
+                    break false
+                }
+            }
+        } else {
+            true
+        }
+        if valid {
+            break
+        }
+    }
+    hyp_fr
+}
+
+priv fn expand_flexible_tracks(
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    mut axis_tracks: Vec<GridTrack>,
+    other_axis_tracks: [GridTrack],
+    mut items: Vec<GridItem>,
+    axis_min_size: Option<f32>,
+    axis_max_size: Option<f32>,
+    axis_avail_for_expansion: AvailableSpace,
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) needs { LeafMeasure } {
+    let n_tracks = axis_tracks.len()
+    let flex_fraction: f32 = match axis_avail_for_expansion {
+        .Definite(av) => {
+            let used: f32 = 0.0
+            for tr in axis_tracks {
+                used = used + tr.base_size
+            }
+            if av - used <= 0.0 {
+                0.0
+            } else {
+                find_size_of_fr(axis_tracks.view_of(), 0, n_tracks, av)
+            }
+        },
+        .MinContent => 0.0,
+        .MaxContent => {
+            let max_from_tracks: f32 = 0.0
+            for tr in axis_tracks {
+                if grid_track_is_flexible(tr) {
+                    let ff = grid_track_flex_factor(tr)
+                    let cand = if ff > 1.0 { tr.base_size / ff } else { tr.base_size }
+                    max_from_tracks = max_from_tracks.max(cand)
+                }
+            }
+            let max_from_items: f32 = 0.0
+            for i in 0..items.len() {
+                if grid_item_crosses_flex(items[i], axis) {
+                    let max_c = item_max_content_outer(
+                        mut tree,
+                        mut items[i],
+                        axis,
+                        other_axis_tracks,
+                        inner_node_size,
+                        use_base_size,
+                    )
+                    let cand = find_size_of_fr(
+                        axis_tracks.view_of(),
+                        grid_item_track_range_start(items[i], axis),
+                        grid_item_track_range_end(items[i], axis),
+                        max_c,
+                    )
+                    max_from_items = max_from_items.max(cand)
+                }
+            }
+            let ff_est = max_from_tracks.max(max_from_items)
+            let hyp_grid_sz: f32 = 0.0
+            for tr in axis_tracks {
+                if grid_track_is_flexible(tr) {
+                    hyp_grid_sz = hyp_grid_sz + tr.base_size.max(grid_track_flex_factor(tr) * ff_est)
+                } else {
+                    hyp_grid_sz = hyp_grid_sz + tr.base_size
+                }
+            }
+            let min_s = axis_min_size ?? 0.0
+            let max_s = axis_max_size ?? std.f32.INFINITY
+            if hyp_grid_sz < min_s {
+                find_size_of_fr(axis_tracks.view_of(), 0, n_tracks, min_s)
+            } else if hyp_grid_sz > max_s {
+                find_size_of_fr(axis_tracks.view_of(), 0, n_tracks, max_s)
+            } else {
+                ff_est
+            }
+        },
+    }
+
+    for i in 0..axis_tracks.len() {
+        if grid_track_is_flexible(axis_tracks[i]) {
+            let ff = grid_track_flex_factor(axis_tracks[i])
+            axis_tracks[i].base_size = axis_tracks[i].base_size.max(ff * flex_fraction)
+        }
+    }
+}
+
+priv fn stretch_auto_tracks(
+    mut axis_tracks: Vec<GridTrack>,
+    axis_min_size: Option<f32>,
+    axis_avail_for_expansion: AvailableSpace,
+) {
+    let num_auto: u64 = 0
+    let used: f32 = 0.0
+    for tr in axis_tracks {
+        used = used + tr.base_size
+        if tr.max_track_sizing_function is .Auto {
+            num_auto = num_auto + 1
+        }
+    }
+    if num_auto == 0 {
+        return
+    }
+    let free = if axis_avail_for_expansion.is_definite() {
+        avail_compute_free_space(axis_avail_for_expansion, used)
+    } else {
+        match axis_min_size {
+            .Some(s) => s - used,
+            .None => 0.0,
+        }
+    }
+    if free > 0.0 {
+        let extra = free / num_auto.to_f32()
+        for i in 0..axis_tracks.len() {
+            if axis_tracks[i].max_track_sizing_function is .Auto {
+                axis_tracks[i].base_size = axis_tracks[i].base_size + extra
+            }
+        }
+    }
+}
+
+/// Complete CSS Grid §11 Track Sizing Algorithm for a single axis.
+priv fn track_sizing_algorithm(
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    axis_min_size: Option<f32>,
+    axis_max_size: Option<f32>,
+    axis_alignment: AlignContent,
+    other_axis_alignment: AlignContent,
+    available_grid_space: Size<AvailableSpace>,
+    inner_node_size: Size<Option<f32>>,
+    mut axis_tracks: Vec<GridTrack>,
+    mut other_axis_tracks: Vec<GridTrack>,
+    mut items: Vec<GridItem>,
+    use_base_size_for_other: bool,
+    has_baseline_aligned_item: bool,
+) needs { LeafMeasure } {
+    let axis_inner = size_opt_get_abstract(inner_node_size, axis)
+    let pct_basis: Option<f32> = match axis_inner {
+        .Some(v) => .Some(v),
+        .None => axis_min_size,
+    }
+    initialize_track_sizes(mut axis_tracks, pct_basis)
+
+    for i in 0..axis_tracks.len() {
+        grid_track_resolve_fit_content_limit(mut axis_tracks[i], axis_inner)
+    }
+
+    if has_baseline_aligned_item {
+        resolve_grid_item_baselines(mut tree, axis, mut items, inner_node_size)
+    }
+
+    let all_fixed_final = for tr in axis_tracks {
+        if !(tr.base_size == tr.growth_limit && tr.min_track_sizing_function.definite_value(pct_basis) is .Some(_)) {
+            break false
+        }
+    } else {
+        true
+    }
+    if all_fixed_final {
+        return
+    }
+
+    let gutter_adj = compute_alignment_gutter_adjustment(
+        other_axis_alignment,
+        size_opt_get_abstract(inner_node_size, axis.other()),
+        other_axis_tracks.view_of(),
+        use_base_size_for_other,
+    )
+    if other_axis_tracks.len() > 3 {
+        let g: u64 = 2
+        while g < other_axis_tracks.len() {
+            other_axis_tracks[g].content_alignment_adjustment = gutter_adj
+            g = g + 2
+        }
+    }
+
+    resolve_intrinsic_track_sizes(
+        mut tree,
+        axis,
+        mut axis_tracks,
+        other_axis_tracks.view_of(),
+        mut items,
+        size_avail_get_abstract(available_grid_space, axis),
+        inner_node_size,
+        use_base_size_for_other,
+    )
+
+    maximise_tracks(mut axis_tracks, size_avail_get_abstract(available_grid_space, axis))
+
+    let avail_for_expansion = match axis_inner {
+        .Some(v) => AvailableSpace.Definite(v),
+        .None => match size_avail_get_abstract(available_grid_space, axis) {
+            .MinContent if axis is .Inline => AvailableSpace.MinContent,
+            _ => AvailableSpace.MaxContent,
+        },
+    }
+
+    expand_flexible_tracks(
+        mut tree,
+        axis,
+        mut axis_tracks,
+        other_axis_tracks.view_of(),
+        mut items,
+        axis_min_size,
+        axis_max_size,
+        avail_for_expansion,
+        inner_node_size,
+        use_base_size_for_other,
+    )
+
+    if axis_alignment.keyword is .Stretch {
+        stretch_auto_tracks(mut axis_tracks, axis_min_size, avail_for_expansion)
+    }
+}

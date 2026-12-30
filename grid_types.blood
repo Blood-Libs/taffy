@@ -1,0 +1,996 @@
+/// Core data structures for CSS Grid layout: tracks, items, coordinates, and cell occupancy matrix.
+namespace taffy
+
+priv const MAX_GRID_TRACKS: u16 = 1000u16
+priv const MIN_OZ_LINE: i16 = -1000i16
+priv const MAX_OZ_LINE: i16 = 1000i16
+
+/// Origin-zero grid line coordinate (0 = first explicit grid line).
+@derive(Copy, Eq, Show)
+priv struct OriginZeroLine {
+    v: i16
+}
+
+priv fn oz_line(v: i16) -> OriginZeroLine {
+    OriginZeroLine { v }
+}
+
+priv fn oz_clamp_i32(x: i32) -> i16 {
+    if x < -32768 { -32768i16 } else if x > 32767 { 32767i16 } else { x.to_i16() }
+}
+
+priv fn oz_add(a: OriginZeroLine, d: i16) -> OriginZeroLine {
+    OriginZeroLine { v: oz_clamp_i32(a.v.to_i32() + d.to_i32()) }
+}
+
+priv fn oz_sub(a: OriginZeroLine, d: i16) -> OriginZeroLine {
+    OriginZeroLine { v: oz_clamp_i32(a.v.to_i32() - d.to_i32()) }
+}
+
+priv fn oz_span(l: Line<OriginZeroLine>) -> u16 {
+    let diff = l.end.v.to_i32() - l.start.v.to_i32()
+    if diff <= 0 { 0u16 } else if diff > 65535 { 65535u16 } else { diff.to_u16() }
+}
+
+/// Grid placement converted into origin-zero coordinates.
+@derive(Copy, Eq, Show)
+priv enum OzPlacement {
+    Auto
+    Line(OriginZeroLine)
+    Span(u16)
+}
+
+priv fn grid_placement_to_oz(p: GridPlacement, explicit_track_count: u16) -> OzPlacement {
+    match p {
+        .Auto => .Auto,
+        .Span(n) => .Span(if n == 0u16 { 1u16 } else { n }),
+        .Line(line) => {
+            if line == 0i16 {
+                .Auto
+            } else if line > 0i16 {
+                .Line(oz_line(oz_clamp_i32(line.to_i32() - 1)))
+            } else {
+                .Line(oz_line(oz_clamp_i32(explicit_track_count.to_i32() + 1 + line.to_i32())))
+            }
+        },
+    }
+}
+
+priv fn oz_line_is_definite(l: Line<OzPlacement>) -> bool {
+    l.start is .Line(_) || l.end is .Line(_)
+}
+
+priv fn oz_line_indefinite_span(l: Line<OzPlacement>) -> u16 {
+    match (l.start, l.end) {
+        (.Span(s), _) => s,
+        (_, .Span(e)) => e,
+        _ => 1u16,
+    }
+}
+
+priv fn oz_line_resolve_definite(l: Line<OzPlacement>) -> Line<OriginZeroLine> {
+    match (l.start, l.end) {
+        (.Line(s), .Line(e)) => {
+            if s.v == e.v {
+                Line { start: s, end: oz_add(s, 1i16) }
+            } else if s.v > e.v {
+                Line { start: e, end: s }
+            } else {
+                Line { start: s, end: e }
+            }
+        },
+        (.Line(s), .Span(span)) => {
+            Line { start: s, end: oz_line(oz_clamp_i32(s.v.to_i32() + span.to_i32())) }
+        },
+        (.Span(span), .Line(e)) => {
+            Line { start: oz_line(oz_clamp_i32(e.v.to_i32() - span.to_i32())), end: e }
+        },
+        (.Line(s), .Auto) => Line { start: s, end: oz_add(s, 1i16) },
+        (.Auto, .Line(e)) => Line { start: oz_sub(e, 1i16), end: e },
+        _ => Line { start: oz_line(0i16), end: oz_line(1i16) },
+    }
+}
+
+/// Counts of negative-implicit, explicit, and positive-implicit grid tracks along an axis.
+@derive(Copy, Eq, Show)
+priv struct TrackCounts {
+    negative_implicit: u16
+    explicit: u16
+    positive_implicit: u16
+}
+
+priv fn track_counts_len(tc: TrackCounts) -> u64 {
+    tc.negative_implicit.to_u64() + tc.explicit.to_u64() + tc.positive_implicit.to_u64()
+}
+
+priv fn track_counts_implicit_start_line(tc: TrackCounts) -> OriginZeroLine {
+    oz_line(oz_clamp_i32(0 - tc.negative_implicit.to_i32()))
+}
+
+priv fn track_counts_implicit_end_line(tc: TrackCounts) -> OriginZeroLine {
+    oz_line(oz_clamp_i32(tc.explicit.to_i32() + tc.positive_implicit.to_i32()))
+}
+
+priv fn oz_into_track_vec_index(line: OriginZeroLine, tc: TrackCounts) -> u64 {
+    let idx = line.v.to_i32() + tc.negative_implicit.to_i32()
+    if idx <= 0 { 0 } else { (idx * 2).to_u64() }
+}
+
+priv fn oz_into_track_index(line: OriginZeroLine, tc: TrackCounts) -> u64 {
+    let idx = line.v.to_i32() + tc.negative_implicit.to_i32()
+    if idx <= 0 { 0 } else { idx.to_u64() }
+}
+
+/// Whether a `GridTrack` represents an actual track or an interleaved gutter.
+@derive(Copy, Eq, Show)
+priv enum GridTrackKind {
+    Track
+    Gutter
+}
+
+/// Internal state of a single CSS Grid track or gutter during track sizing and alignment.
+@derive(Copy, Eq, Show)
+priv struct GridTrack {
+    kind: GridTrackKind
+    is_collapsed: bool
+    min_track_sizing_function: MinTrackSizingFunction
+    max_track_sizing_function: MaxTrackSizingFunction
+    base_size: f32
+    growth_limit: f32
+    offset: f32
+    content_alignment_adjustment: f32
+    item_incurred_increase: f32
+    base_size_planned_increase: f32
+    growth_limit_planned_increase: f32
+    infinitely_growable: bool
+    resolved_fit_content_limit: f32
+}
+
+priv fn grid_track_new(
+    min_fn: MinTrackSizingFunction,
+    max_fn: MaxTrackSizingFunction,
+) -> GridTrack {
+    GridTrack {
+        kind: .Track,
+        is_collapsed: false,
+        min_track_sizing_function: min_fn,
+        max_track_sizing_function: max_fn,
+        base_size: 0.0,
+        growth_limit: 0.0,
+        offset: 0.0,
+        content_alignment_adjustment: 0.0,
+        item_incurred_increase: 0.0,
+        base_size_planned_increase: 0.0,
+        growth_limit_planned_increase: 0.0,
+        infinitely_growable: false,
+        resolved_fit_content_limit: std.f32.INFINITY,
+    }
+}
+
+priv fn grid_track_gutter(size: LengthPercentage) -> GridTrack {
+    let min_fn = match size {
+        .Length(v) => MinTrackSizingFunction.Length(v),
+        .Percent(p) => MinTrackSizingFunction.Percent(p),
+    }
+    let max_fn = match size {
+        .Length(v) => MaxTrackSizingFunction.Length(v),
+        .Percent(p) => MaxTrackSizingFunction.Percent(p),
+    }
+    GridTrack {
+        kind: .Gutter,
+        is_collapsed: false,
+        min_track_sizing_function: min_fn,
+        max_track_sizing_function: max_fn,
+        base_size: 0.0,
+        growth_limit: 0.0,
+        offset: 0.0,
+        content_alignment_adjustment: 0.0,
+        item_incurred_increase: 0.0,
+        base_size_planned_increase: 0.0,
+        growth_limit_planned_increase: 0.0,
+        infinitely_growable: false,
+        resolved_fit_content_limit: std.f32.INFINITY,
+    }
+}
+
+priv fn grid_track_collapse(mut track: GridTrack) {
+    track.is_collapsed = true
+    track.min_track_sizing_function = .Length(0.0)
+    track.max_track_sizing_function = .Length(0.0)
+}
+
+priv fn grid_track_is_flexible(track: GridTrack) -> bool {
+    track.max_track_sizing_function.is_flexible()
+}
+
+priv fn grid_track_flex_factor(track: GridTrack) -> f32 {
+    match track.max_track_sizing_function {
+        .Fraction(v) => v,
+        _ => 0.0,
+    }
+}
+
+priv fn grid_track_has_intrinsic_sizing_function(track: GridTrack) -> bool {
+    track.min_track_sizing_function.is_intrinsic() || track.max_track_sizing_function.is_intrinsic()
+}
+
+priv fn grid_track_uses_percentage(track: GridTrack) -> bool {
+    track.min_track_sizing_function.uses_percentage() || track.max_track_sizing_function.uses_percentage()
+}
+
+priv fn grid_track_min_behaves_as_auto(track: GridTrack, parent_size: Option<f32>) -> bool {
+    match track.min_track_sizing_function {
+        .Auto => true,
+        .Percent(_) => parent_size is .None,
+        _ => false,
+    }
+}
+
+priv fn grid_track_resolve_fit_content_limit(mut track: GridTrack, parent_size: Option<f32>) {
+    track.resolved_fit_content_limit = match track.max_track_sizing_function {
+        .FitContentPx(v) => v,
+        .FitContentPercent(p) => match parent_size {
+            .Some(ps) => p * ps,
+            .None => std.f32.INFINITY,
+        },
+        _ => std.f32.INFINITY,
+    }
+}
+
+priv fn grid_track_fit_content_limited_growth_limit(track: GridTrack) -> f32 {
+    track.growth_limit.min(track.resolved_fit_content_limit)
+}
+
+// ---------------------------------------------------------------------------
+// CellOccupancyMatrix (dense 2D grid with dynamic negative/positive expansion)
+// ---------------------------------------------------------------------------
+
+@derive(Copy, Eq, Show)
+priv enum CellOccupancyState {
+    Unoccupied
+    DefinitelyPlaced
+    AutoPlaced
+}
+
+priv struct CellOccupancyMatrix {
+    cols: TrackCounts
+    rows: TrackCounts
+    cells: Vec<CellOccupancyState>
+}
+
+priv fn cell_matrix_new(cols: TrackCounts, rows: TrackCounts) -> CellOccupancyMatrix {
+    let total = track_counts_len(cols) * track_counts_len(rows)
+    let cells: Vec<CellOccupancyState> = Vec.with_capacity(total)
+    for _ in 0..total {
+        cells.push(.Unoccupied)
+    }
+    CellOccupancyMatrix { cols, rows, cells: move cells }
+}
+
+priv fn cell_matrix_track_counts(m: CellOccupancyMatrix, axis: AbsoluteAxis) -> TrackCounts {
+    match axis {
+        .Horizontal => m.cols,
+        .Vertical => m.rows,
+    }
+}
+
+priv fn cell_matrix_expand_to_fit(
+    mut m: CellOccupancyMatrix,
+    row_span: Line<OriginZeroLine>,
+    col_span: Line<OriginZeroLine>,
+) {
+    let req_neg_rows = if row_span.start.v < 0i16 { (0 - row_span.start.v.to_i32()).to_u16() } else { 0u16 }
+    let req_pos_rows = if row_span.end.v.to_i32() > m.rows.explicit.to_i32() {
+        (row_span.end.v.to_i32() - m.rows.explicit.to_i32()).to_u16()
+    } else {
+        0u16
+    }
+    let req_neg_cols = if col_span.start.v < 0i16 { (0 - col_span.start.v.to_i32()).to_u16() } else { 0u16 }
+    let req_pos_cols = if col_span.end.v.to_i32() > m.cols.explicit.to_i32() {
+        (col_span.end.v.to_i32() - m.cols.explicit.to_i32()).to_u16()
+    } else {
+        0u16
+    }
+
+    let add_neg_rows = if req_neg_rows > m.rows.negative_implicit { req_neg_rows - m.rows.negative_implicit } else { 0u16 }
+    let add_pos_rows = if req_pos_rows > m.rows.positive_implicit { req_pos_rows - m.rows.positive_implicit } else { 0u16 }
+    let add_neg_cols = if req_neg_cols > m.cols.negative_implicit { req_neg_cols - m.cols.negative_implicit } else { 0u16 }
+    let add_pos_cols = if req_pos_cols > m.cols.positive_implicit { req_pos_cols - m.cols.positive_implicit } else { 0u16 }
+
+    if add_neg_rows == 0u16 && add_pos_rows == 0u16 && add_neg_cols == 0u16 && add_pos_cols == 0u16 {
+        return
+    }
+
+    let old_w = track_counts_len(m.cols)
+    let old_h = track_counts_len(m.rows)
+    let new_cols = TrackCounts {
+        negative_implicit: m.cols.negative_implicit + add_neg_cols,
+        explicit: m.cols.explicit,
+        positive_implicit: m.cols.positive_implicit + add_pos_cols,
+    }
+    let new_rows = TrackCounts {
+        negative_implicit: m.rows.negative_implicit + add_neg_rows,
+        explicit: m.rows.explicit,
+        positive_implicit: m.rows.positive_implicit + add_pos_rows,
+    }
+    let new_w = track_counts_len(new_cols)
+    let new_h = track_counts_len(new_rows)
+    let new_cells: Vec<CellOccupancyState> = Vec.with_capacity(new_w * new_h)
+    for _ in 0..(new_w * new_h) {
+        new_cells.push(.Unoccupied)
+    }
+
+    let row_off = add_neg_rows.to_u64()
+    let col_off = add_neg_cols.to_u64()
+    for r in 0..old_h {
+        for c in 0..old_w {
+            new_cells[(r + row_off) * new_w + (c + col_off)] = m.cells[r * old_w + c]
+        }
+    }
+    m.cols = new_cols
+    m.rows = new_rows
+    m.cells = move new_cells
+}
+
+priv fn cell_matrix_mark_area_as(
+    mut m: CellOccupancyMatrix,
+    primary_axis: AbsoluteAxis,
+    primary_span: Line<OriginZeroLine>,
+    secondary_span: Line<OriginZeroLine>,
+    state: CellOccupancyState,
+) {
+    let row_span = match primary_axis {
+        .Horizontal => secondary_span,
+        .Vertical => primary_span,
+    }
+    let col_span = match primary_axis {
+        .Horizontal => primary_span,
+        .Vertical => secondary_span,
+    }
+    cell_matrix_expand_to_fit(mut m, row_span, col_span)
+    let w = track_counts_len(m.cols)
+    let r_start = oz_into_track_index(row_span.start, m.rows)
+    let r_end = oz_into_track_index(row_span.end, m.rows)
+    let c_start = oz_into_track_index(col_span.start, m.cols)
+    let c_end = oz_into_track_index(col_span.end, m.cols)
+    for r in r_start..r_end {
+        for c in c_start..c_end {
+            m.cells[r * w + c] = state
+        }
+    }
+}
+
+priv fn cell_matrix_get(m: CellOccupancyMatrix, row: i32, col: i32) -> CellOccupancyState {
+    let r_idx = row + m.rows.negative_implicit.to_i32()
+    let c_idx = col + m.cols.negative_implicit.to_i32()
+    let w = track_counts_len(m.cols)
+    let h = track_counts_len(m.rows)
+    if r_idx < 0 || c_idx < 0 || r_idx.to_u64() >= h || c_idx.to_u64() >= w {
+        return .Unoccupied
+    }
+    m.cells[r_idx.to_u64() * w + c_idx.to_u64()]
+}
+
+priv fn cell_matrix_line_area_collision_jump(
+    m: CellOccupancyMatrix,
+    primary_axis: AbsoluteAxis,
+    primary_span: Line<OriginZeroLine>,
+    secondary_span: Line<OriginZeroLine>,
+) -> Option<OriginZeroLine> {
+    let p_start = primary_span.start.v.to_i32()
+    let p_end = primary_span.end.v.to_i32()
+    let s_start = secondary_span.start.v.to_i32()
+    let s_end = secondary_span.end.v.to_i32()
+
+    let max_hit: Option<i32> = .None
+    let s = s_start
+    while s < s_end {
+        let p = p_start
+        while p < p_end {
+            let cell = match primary_axis {
+                .Horizontal => cell_matrix_get(m, s, p),
+                .Vertical => cell_matrix_get(m, p, s),
+            }
+            if !(cell is .Unoccupied) {
+                max_hit = match max_hit {
+                    .Some(prev) => .Some(if p > prev { p } else { prev }),
+                    .None => .Some(p),
+                }
+            }
+            p = p + 1
+        }
+        s = s + 1
+    }
+    match max_hit {
+        .Some(hit) => .Some(oz_line(oz_clamp_i32(hit + 1))),
+        .None => .None,
+    }
+}
+
+priv fn cell_matrix_occupied_track_jump(
+    m: CellOccupancyMatrix,
+    axis: AbsoluteAxis,
+    span: Line<OriginZeroLine>,
+) -> Option<OriginZeroLine> {
+    let tc = cell_matrix_track_counts(m, axis)
+    let other_tc = cell_matrix_track_counts(m, axis.other_axis())
+    let other_len = track_counts_len(other_tc)
+    let w = track_counts_len(m.cols)
+
+    let t = span.end.v.to_i32() - 1
+    let start_i = span.start.v.to_i32()
+    while t >= start_i {
+        let idx = t + tc.negative_implicit.to_i32()
+        if idx >= 0 && idx.to_u64() < track_counts_len(tc) {
+            let u = idx.to_u64()
+            for o in 0..other_len {
+                let cell = match axis {
+                    .Horizontal => m.cells[o * w + u],
+                    .Vertical => m.cells[u * w + o],
+                }
+                if !(cell is .Unoccupied) {
+                    return .Some(oz_line(oz_clamp_i32(t + 1)))
+                }
+            }
+        }
+        t = t - 1
+    }
+    .None
+}
+
+priv fn cell_matrix_auto_placement_cursor(
+    m: CellOccupancyMatrix,
+    primary_axis: AbsoluteAxis,
+    secondary_track: OriginZeroLine,
+) -> Option<OriginZeroLine> {
+    let sec_tc = cell_matrix_track_counts(m, primary_axis.other_axis())
+    let sec_idx = secondary_track.v.to_i32() + sec_tc.negative_implicit.to_i32()
+    if sec_idx < 0 || sec_idx.to_u64() >= track_counts_len(sec_tc) {
+        return .None
+    }
+    let pri_tc = cell_matrix_track_counts(m, primary_axis)
+    let pri_len = track_counts_len(pri_tc)
+    if pri_len == 0 {
+        return .None
+    }
+    let w = track_counts_len(m.cols)
+    let su = sec_idx.to_u64()
+    let i = pri_len
+    while i > 0 {
+        i = i - 1
+        let cell = match primary_axis {
+            .Horizontal => m.cells[su * w + i],
+            .Vertical => m.cells[i * w + su],
+        }
+        if cell is .AutoPlaced {
+            let oz = i.to_i32() - pri_tc.negative_implicit.to_i32() + 1
+            return .Some(oz_line(oz_clamp_i32(oz)))
+        }
+    }
+    .None
+}
+
+priv fn cell_matrix_column_is_occupied(m: CellOccupancyMatrix, col_index: u64) -> bool {
+    let w = track_counts_len(m.cols)
+    let h = track_counts_len(m.rows)
+    if col_index >= w {
+        return false
+    }
+    for r in 0..h {
+        if !(m.cells[r * w + col_index] is .Unoccupied) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn cell_matrix_row_is_occupied(m: CellOccupancyMatrix, row_index: u64) -> bool {
+    let w = track_counts_len(m.cols)
+    let h = track_counts_len(m.rows)
+    if row_index >= h {
+        return false
+    }
+    for c in 0..w {
+        if !(m.cells[row_index * w + c] is .Unoccupied) {
+            return true
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// GridItem and intrinsic contribution calculations
+// ---------------------------------------------------------------------------
+
+priv struct GridItem {
+    node: NodeId
+    source_order: u32
+    row: Line<OriginZeroLine>
+    column: Line<OriginZeroLine>
+    row_indexes: Line<u16>
+    column_indexes: Line<u16>
+    crosses_flexible_row: bool
+    crosses_flexible_column: bool
+    crosses_intrinsic_row: bool
+    crosses_intrinsic_column: bool
+
+    is_replaced: bool
+    is_compressible_replaced: bool
+    box_sizing: BoxSizing
+    size: Size<Dimension>
+    min_size: Size<LengthPercentageAuto>
+    max_size: Size<LengthPercentageAuto>
+    aspect_ratio: Option<f32>
+    margin: Rect<LengthPercentageAuto>
+    padding: Rect<LengthPercentage>
+    border: Rect<LengthPercentage>
+    overflow: Point<Overflow>
+    align_self: AlignItems
+    justify_self: AlignItems
+
+    baseline: Option<f32>
+    baseline_shim: f32
+    y_position: f32
+    height: f32
+
+    grid_area_size_cache: Option<Size<Option<f32>>>
+    known_dimensions_cache: Option<Size<Option<f32>>>
+    min_content_contribution_cache: Size<Option<f32>>
+    max_content_contribution_cache: Size<Option<f32>>
+    minimum_contribution_cache: Size<Option<f32>>
+    oof_candidates: Vec<OofCandidate>
+}
+
+priv fn grid_item_new(
+    node: NodeId,
+    style: Style,
+    container_align_items: AlignItems,
+    container_justify_items: AlignItems,
+    order: u32,
+) -> GridItem {
+    let align_self = match style.align_self {
+        .Some(a) => a.to_align_items(),
+        .None => container_align_items,
+    }
+    let justify_self = match style.justify_self {
+        .Some(j) => j.to_align_items(),
+        .None => container_justify_items,
+    }
+    GridItem {
+        node,
+        source_order: order,
+        row: Line { start: oz_line(0i16), end: oz_line(0i16) },
+        column: Line { start: oz_line(0i16), end: oz_line(0i16) },
+        row_indexes: Line { start: 0u16, end: 0u16 },
+        column_indexes: Line { start: 0u16, end: 0u16 },
+        crosses_flexible_row: false,
+        crosses_flexible_column: false,
+        crosses_intrinsic_row: false,
+        crosses_intrinsic_column: false,
+        is_replaced: style.item_is_replaced,
+        is_compressible_replaced: style.item_is_compressible_replaced,
+        box_sizing: style.box_sizing,
+        size: style.size,
+        min_size: style.min_size,
+        max_size: style.max_size,
+        aspect_ratio: style.aspect_ratio,
+        margin: style.margin,
+        padding: style.padding,
+        border: style.border,
+        overflow: style.overflow,
+        align_self,
+        justify_self,
+        baseline: .None,
+        baseline_shim: 0.0,
+        y_position: 0.0,
+        height: 0.0,
+        grid_area_size_cache: .None,
+        known_dimensions_cache: .None,
+        min_content_contribution_cache: Size.none(),
+        max_content_contribution_cache: Size.none(),
+        minimum_contribution_cache: Size.none(),
+        oof_candidates: Vec.new(),
+    }
+}
+
+priv fn grid_item_placement(item: GridItem, axis: AbstractAxis) -> Line<OriginZeroLine> {
+    match axis {
+        .Inline => item.column,
+        .Block => item.row,
+    }
+}
+
+priv fn grid_item_placement_indexes(item: GridItem, axis: AbstractAxis) -> Line<u16> {
+    match axis {
+        .Inline => item.column_indexes,
+        .Block => item.row_indexes,
+    }
+}
+
+priv fn grid_item_span(item: GridItem, axis: AbstractAxis) -> u16 {
+    oz_span(grid_item_placement(item, axis))
+}
+
+priv fn grid_item_crosses_flex(item: GridItem, axis: AbstractAxis) -> bool {
+    match axis {
+        .Inline => item.crosses_flexible_column,
+        .Block => item.crosses_flexible_row,
+    }
+}
+
+priv fn grid_item_crosses_intrinsic(item: GridItem, axis: AbstractAxis) -> bool {
+    match axis {
+        .Inline => item.crosses_intrinsic_column,
+        .Block => item.crosses_intrinsic_row,
+    }
+}
+
+priv fn grid_item_participates_in_baseline(item: GridItem) -> bool {
+    item.align_self.keyword is .Baseline && !item.margin.top.is_auto() && !item.margin.bottom.is_auto()
+}
+
+priv fn grid_item_track_range_start(item: GridItem, axis: AbstractAxis) -> u64 {
+    grid_item_placement_indexes(item, axis).start.to_u64() + 1
+}
+
+priv fn grid_item_track_range_end(item: GridItem, axis: AbstractAxis) -> u64 {
+    grid_item_placement_indexes(item, axis).end.to_u64()
+}
+
+priv fn grid_item_margins_with_baseline_shims(item: GridItem, pct_basis: Option<f32>) -> Size<f32> {
+    let m = rect_lpa_resolve_or_zero(item.margin, pct_basis)
+    Size { width: m.left + m.right, height: m.top + m.bottom + item.baseline_shim }
+}
+
+/// Estimates an other-axis track size: `use_base_size == true` uses `Some(track.base_size)`,
+/// otherwise uses `track.max_track_sizing_function.definite_value(parent_size)`.
+priv fn estimate_other_track_size(
+    track: GridTrack,
+    parent_size: Option<f32>,
+    use_base_size: bool,
+) -> Option<f32> {
+    if use_base_size {
+        .Some(track.base_size)
+    } else {
+        track.max_track_sizing_function.definite_value(parent_size)
+    }
+}
+
+priv fn grid_item_compute_grid_area_size(
+    item: GridItem,
+    axis: AbstractAxis,
+    other_axis_tracks: [GridTrack],
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) -> Size<Option<f32>> {
+    let other_axis = axis.other()
+    let other_parent = size_opt_get_abstract(inner_node_size, other_axis)
+    let r_start = grid_item_track_range_start(item, other_axis)
+    let r_end = grid_item_track_range_end(item, other_axis)
+    let sum: f32 = 0.0
+    let all_definite = true
+    let i = r_start
+    while i < r_end && i < other_axis_tracks.len() {
+        let tr = other_axis_tracks[i]
+        match estimate_other_track_size(tr, other_parent, use_base_size) {
+            .Some(v) => {
+                let adj = if tr.kind is .Gutter { tr.content_alignment_adjustment } else { 0.0 }
+                sum = sum + v + adj
+            },
+            .None => {
+                all_definite = false
+                break
+            },
+        }
+        i = i + 1
+    }
+    let other_sz: Option<f32> = if all_definite { .Some(sum) } else { .None }
+    size_opt_set_abstract(Size.none(), other_axis, other_sz)
+}
+
+priv fn grid_item_grid_area_size_cached(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    other_axis_tracks: [GridTrack],
+    inner_node_size: Size<Option<f32>>,
+    use_base_size: bool,
+) -> Size<Option<f32>> {
+    match item.grid_area_size_cache {
+        .Some(cached) => cached,
+        .None => {
+            let sz = grid_item_compute_grid_area_size(item, axis, other_axis_tracks, inner_node_size, use_base_size)
+            item.grid_area_size_cache = .Some(sz)
+            item.known_dimensions_cache = .None
+            sz
+        },
+    }
+}
+
+priv fn grid_item_known_dimensions(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    grid_area_size: Size<Option<f32>>,
+) -> Size<Option<f32>> {
+    if item.known_dimensions_cache is .Some(cached) {
+        return cached
+    }
+    let margin = rect_lpa_resolve_or_zero(item.margin, grid_area_size.width)
+    let margins_sum = Size { width: margin.left + margin.right, height: margin.top + margin.bottom + item.baseline_shim }
+    let padding = rect_lp_resolve_or_zero(item.padding, grid_area_size.width)
+    let border = rect_lp_resolve_or_zero(item.border, grid_area_size.width)
+    let pb_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let bs_adj = if item.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+
+    let min_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.min_size, grid_area_size), bs_adj)
+    let max_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.max_size, grid_area_size), bs_adj)
+    let inherent = size_opt_maybe_clamp(
+        size_opt_maybe_add_f32(
+            size_opt_apply_aspect_ratio(size_dim_maybe_resolve(item.size, grid_area_size), item.aspect_ratio),
+            bs_adj,
+        ),
+        min_sz,
+        max_sz,
+    )
+
+    let other_axis = axis.other()
+    let other_align = match other_axis {
+        .Inline => item.justify_self,
+        .Block => item.align_self,
+    }
+    let other_has_auto_margin = match other_axis {
+        .Inline => item.margin.left.is_auto() || item.margin.right.is_auto(),
+        .Block => item.margin.top.is_auto() || item.margin.bottom.is_auto(),
+    }
+    let other_dim_style = match other_axis {
+        .Inline => item.size.width,
+        .Block => item.size.height,
+    }
+    let should_stretch_other = !other_has_auto_margin
+        && (other_dim_style.is_stretch()
+            || (other_dim_style.is_auto()
+                && ((other_align.keyword is .Stretch)
+                    || (other_align.keyword is .Normal && !item.is_replaced
+                        && !(other_axis is .Block && item.aspect_ratio is .Some(_))))))
+
+    let kd = inherent
+    if size_opt_get_abstract(kd, other_axis) is .None && should_stretch_other {
+        if size_opt_get_abstract(grid_area_size, other_axis) is .Some(area_other) {
+            let stretched = f32_maybe_clamp(
+                (area_other - size_f32_get_abstract(margins_sum, other_axis)).max(0.0),
+                size_opt_get_abstract(min_sz, other_axis),
+                size_opt_get_abstract(max_sz, other_axis),
+            ).max(size_f32_get_abstract(pb_sum, other_axis))
+            kd = size_opt_set_abstract(kd, other_axis, .Some(stretched))
+            kd = size_opt_maybe_clamp(size_opt_apply_aspect_ratio(kd, item.aspect_ratio), min_sz, max_sz)
+        }
+    }
+    item.known_dimensions_cache = .Some(kd)
+    kd
+}
+
+priv fn grid_item_min_content_contribution(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    mut tree: TaffyTree,
+    grid_area_size: Size<Option<f32>>,
+    available_space_opt: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    let kd = grid_item_known_dimensions(mut item, axis, grid_area_size)
+    let avail = size_avail_set_abstract(size_avail_from_options(available_space_opt), axis, .MinContent)
+    let size = match size_opt_get_abstract(kd, axis) {
+        .Some(v) => v,
+        .None => measure_child_size(
+            mut tree,
+            item.node,
+            kd,
+            grid_area_size,
+            avail,
+            .InherentSize,
+            axis.to_abs(),
+            Line.both_false(),
+        ),
+    }
+    let padding = rect_lp_resolve_or_zero(item.padding, grid_area_size.width)
+    let border = rect_lp_resolve_or_zero(item.border, grid_area_size.width)
+    let pb_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let bs_adj = if item.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+    let min_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.min_size, grid_area_size), bs_adj)
+    let max_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.max_size, grid_area_size), bs_adj)
+    f32_maybe_clamp(size, size_opt_get_abstract(min_sz, axis), size_opt_get_abstract(max_sz, axis))
+        .max(size_f32_get_abstract(pb_sum, axis))
+}
+
+priv fn grid_item_min_content_contribution_cached(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    mut tree: TaffyTree,
+    grid_area_size: Size<Option<f32>>,
+    available_space_opt: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    match size_opt_get_abstract(item.min_content_contribution_cache, axis) {
+        .Some(v) => v,
+        .None => {
+            let v = grid_item_min_content_contribution(mut item, axis, mut tree, grid_area_size, available_space_opt)
+            item.min_content_contribution_cache = size_opt_set_abstract(item.min_content_contribution_cache, axis, .Some(v))
+            v
+        },
+    }
+}
+
+priv fn grid_item_max_content_contribution(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    mut tree: TaffyTree,
+    grid_area_size: Size<Option<f32>>,
+    available_space_opt: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    let kd = grid_item_known_dimensions(mut item, axis, grid_area_size)
+    let avail = size_avail_set_abstract(size_avail_from_options(available_space_opt), axis, .MaxContent)
+    let size = match size_opt_get_abstract(kd, axis) {
+        .Some(v) => v,
+        .None => measure_child_size(
+            mut tree,
+            item.node,
+            kd,
+            grid_area_size,
+            avail,
+            .InherentSize,
+            axis.to_abs(),
+            Line.both_false(),
+        ),
+    }
+    let padding = rect_lp_resolve_or_zero(item.padding, grid_area_size.width)
+    let border = rect_lp_resolve_or_zero(item.border, grid_area_size.width)
+    let pb_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let bs_adj = if item.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+    let min_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.min_size, grid_area_size), bs_adj)
+    let max_sz = size_opt_maybe_add_f32(size_lpa_maybe_resolve(item.max_size, grid_area_size), bs_adj)
+    f32_maybe_clamp(size, size_opt_get_abstract(min_sz, axis), size_opt_get_abstract(max_sz, axis))
+        .max(size_f32_get_abstract(pb_sum, axis))
+}
+
+priv fn grid_item_max_content_contribution_cached(
+    mut item: GridItem,
+    axis: AbstractAxis,
+    mut tree: TaffyTree,
+    grid_area_size: Size<Option<f32>>,
+    available_space_opt: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    match size_opt_get_abstract(item.max_content_contribution_cache, axis) {
+        .Some(v) => v,
+        .None => {
+            let v = grid_item_max_content_contribution(mut item, axis, mut tree, grid_area_size, available_space_opt)
+            item.max_content_contribution_cache = size_opt_set_abstract(item.max_content_contribution_cache, axis, .Some(v))
+            v
+        },
+    }
+}
+
+priv fn grid_item_spanned_track_limit(
+    item: GridItem,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    axis_inner_node_size: Option<f32>,
+) -> Option<f32> {
+    let r_start = grid_item_track_range_start(item, axis)
+    let r_end = grid_item_track_range_end(item, axis)
+    let sum: f32 = 0.0
+    let i = r_start
+    while i < r_end && i < axis_tracks.len() {
+        let tr = axis_tracks[i]
+        let lim = tr.max_track_sizing_function.definite_limit(axis_inner_node_size)
+        match lim {
+            .Some(v) => { sum = sum + v },
+            .None => return .None,
+        }
+        i = i + 1
+    }
+    .Some(sum)
+}
+
+priv fn grid_item_spanned_fixed_track_limit(
+    item: GridItem,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    axis_inner_node_size: Option<f32>,
+) -> Option<f32> {
+    let r_start = grid_item_track_range_start(item, axis)
+    let r_end = grid_item_track_range_end(item, axis)
+    let sum: f32 = 0.0
+    let i = r_start
+    while i < r_end && i < axis_tracks.len() {
+        let tr = axis_tracks[i]
+        let lim = tr.max_track_sizing_function.definite_value(axis_inner_node_size)
+        match lim {
+            .Some(v) => { sum = sum + v },
+            .None => return .None,
+        }
+        i = i + 1
+    }
+    .Some(sum)
+}
+
+priv fn grid_item_minimum_contribution(
+    mut item: GridItem,
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    grid_area_size: Size<Option<f32>>,
+    inner_node_size: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    let padding = rect_lp_resolve_or_zero(item.padding, grid_area_size.width)
+    let border = rect_lp_resolve_or_zero(item.border, grid_area_size.width)
+    let pb_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let bs_adj = if item.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+
+    let axis_size_opt = opt_maybe_add_f32(
+        size_dim_get_abs(item.size, axis.to_abs()).maybe_resolve(size_opt_get_abstract(grid_area_size, axis)),
+        size_f32_get_abstract(bs_adj, axis),
+    )
+    let axis_min_opt = opt_maybe_add_f32(
+        size_lpa_get_abs(item.min_size, axis.to_abs()).maybe_resolve(size_opt_get_abstract(grid_area_size, axis)),
+        size_f32_get_abstract(bs_adj, axis),
+    )
+    let axis_max_opt = opt_maybe_add_f32(
+        size_lpa_get_abs(item.max_size, axis.to_abs()).maybe_resolve(size_opt_get_abstract(grid_area_size, axis)),
+        size_f32_get_abstract(bs_adj, axis),
+    )
+
+    let explicit: Option<f32> = match axis_size_opt {
+        .Some(sz) => .Some(f32_maybe_clamp(sz, axis_min_opt, axis_max_opt).max(size_f32_get_abstract(pb_sum, axis))),
+        .None => match axis_min_opt {
+            .Some(mn) => .Some(mn.max(size_f32_get_abstract(pb_sum, axis))),
+            .None => .None,
+        },
+    }
+    if explicit is .Some(v) {
+        return v
+    }
+
+    let overflow_axis = match axis {
+        .Inline => item.overflow.x,
+        .Block => item.overflow.y,
+    }
+    if overflow_axis.is_scroll_container() {
+        return size_f32_get_abstract(pb_sum, axis)
+    }
+
+    let use_content_min = !grid_item_crosses_flex(item, axis)
+        || grid_item_span(item, axis) == 1u16
+        || !overflow_axis.is_scroll_container()
+    if !use_content_min {
+        return 0.0
+    }
+
+    let min_contrib = grid_item_min_content_contribution_cached(mut item, axis, mut tree, grid_area_size, grid_area_size)
+    if item.is_compressible_replaced {
+        let s0 = size_dim_get_abs(item.size, axis.to_abs()).maybe_resolve(.Some(0.0))
+        let mx0 = size_lpa_get_abs(item.max_size, axis.to_abs()).maybe_resolve(.Some(0.0))
+        min_contrib = f32_maybe_min(f32_maybe_min(min_contrib, s0), mx0)
+    }
+    let limit = grid_item_spanned_fixed_track_limit(item, axis, axis_tracks, size_opt_get_abstract(inner_node_size, axis))
+    let margins = grid_item_margins_with_baseline_shims(item, grid_area_size.width)
+    let limit_clamped: Option<f32> = match limit {
+        .Some(lim) => .Some((lim - size_f32_get_abstract(margins, axis)).max(size_f32_get_abstract(pb_sum, axis))),
+        .None => .None,
+    }
+    f32_maybe_min(min_contrib, limit_clamped)
+}
+
+priv fn grid_item_minimum_contribution_cached(
+    mut item: GridItem,
+    mut tree: TaffyTree,
+    axis: AbstractAxis,
+    axis_tracks: [GridTrack],
+    grid_area_size: Size<Option<f32>>,
+    inner_node_size: Size<Option<f32>>,
+) -> f32 needs { LeafMeasure } {
+    match size_opt_get_abstract(item.minimum_contribution_cache, axis) {
+        .Some(v) => v,
+        .None => {
+            let v = grid_item_minimum_contribution(mut item, mut tree, axis, axis_tracks, grid_area_size, inner_node_size)
+            item.minimum_contribution_cache = size_opt_set_abstract(item.minimum_contribution_cache, axis, .Some(v))
+            v
+        },
+    }
+}

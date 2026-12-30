@@ -1,0 +1,878 @@
+/// CSS Block layout algorithm with margin collapsing, BFCs, alignment, and OOF bubbling.
+namespace taffy
+
+/// Computes the block-axis `align-content` offset for a block container.
+pub fn compute_block_align_content_offset(align_content: AlignContent, free_space: f32) -> f32 {
+    let keyword = apply_alignment_fallback(free_space, 1, align_content)
+    compute_alignment_offset(free_space, 1, 0.0, keyword, false, true)
+}
+
+priv struct BlockItem {
+    node_id: NodeId
+    order: u32
+    is_table: bool
+    is_compressible_replaced: bool
+    min_content_width_cap: Option<f32>
+    is_in_same_bfc: bool
+    size_style: Size<Dimension>
+    size: Size<Option<f32>>
+    min_size: Size<Option<f32>>
+    max_size: Size<Option<f32>>
+    overflow: Point<Overflow>
+    scrollbar_width: f32
+    position: Position
+    direction: Direction
+    align_self: Option<AlignSelf>
+    justify_self: Option<JustifySelf>
+    inset: Rect<LengthPercentageAuto>
+    margin: Rect<LengthPercentageAuto>
+    padding: Rect<f32>
+    border: Rect<f32>
+    padding_border_sum: Size<f32>
+    computed_size: Size<f32>
+    static_position: Point<f32>
+    can_be_collapsed_through: bool
+    final_layout: Option<Layout>
+    oof_candidates: Vec<OofCandidate>
+}
+
+/// Computes layout for a CSS Block (`Display.Block` / `Display.FlowRoot`) container.
+pub fn compute_block_layout(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    inputs: LayoutInput,
+    is_bfc_root: bool,
+) -> LayoutOutput needs { LeafMeasure } {
+    let style = tree_style_cloned(tree, node_id)
+    let overflow = style.overflow
+    let is_scroll_container = overflow.x.is_scroll_container() || overflow.y.is_scroll_container()
+    let contain = style.contain
+    let establishes_new_bfc = !(style.display is .Block)
+        || is_scroll_container
+        || !(style.align_content.keyword is .Normal)
+        || contain.establishes_formatting_context()
+
+    let aspect_ratio = style.aspect_ratio
+    let padding = rect_lp_resolve_or_zero(style.padding, inputs.parent_size.width)
+    let border = rect_lp_resolve_or_zero(style.border, inputs.parent_size.width)
+    let padding_border_size = rect_f32_sum_axes(rect_f32_add(padding, border))
+    let box_sizing_adjustment = if style.box_sizing is .ContentBox { padding_border_size } else { Size.zero() }
+
+    let min_size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
+    let max_size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
+    let clamped_style_size = if inputs.sizing_mode is .InherentSize {
+        size_opt_maybe_clamp(
+            size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, inputs.parent_size), aspect_ratio),
+                box_sizing_adjustment,
+            ),
+            min_size,
+            max_size,
+        )
+    } else {
+        Size.none()
+    }
+
+    let min_max_definite_size: Size<Option<f32>> = Size {
+        width: match (min_size.width, max_size.width) {
+            (.Some(mn), .Some(mx)) if mx <= mn => .Some(mn),
+            _ => .None,
+        },
+        height: match (min_size.height, max_size.height) {
+            (.Some(mn), .Some(mx)) if mx <= mn => .Some(mn),
+            _ => .None,
+        },
+    }
+
+    let styled_kd = size_opt_maybe_max_f32(
+        size_opt_or(size_opt_or(inputs.known_dimensions, min_max_definite_size), clamped_style_size),
+        padding_border_size,
+    )
+
+    if inputs.run_mode is .ComputeSize {
+        match (styled_kd.width, styled_kd.height) {
+            (.Some(w), .Some(h)) => return LayoutOutput.from_outer_size(Size { width: w, height: h }),
+            (.Some(w), .None) if inputs.axis is .Horizontal => {
+                return LayoutOutput.from_outer_size(Size { width: w, height: 0.0 })
+            },
+            _ => {},
+        }
+    }
+
+    let inner_inputs = LayoutInput {
+        known_dimensions: styled_kd,
+        ..inputs
+    }
+    let effective_bfc_root = is_bfc_root || establishes_new_bfc
+    let output = compute_block_inner(mut tree, node_id, inner_inputs, effective_bfc_root)
+    if contain.suppresses_baseline() {
+        output.baselines = Baselines.none()
+    }
+    output
+}
+
+priv fn compute_block_inner(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    inputs: LayoutInput,
+    is_bfc_root: bool,
+) -> LayoutOutput needs { LeafMeasure } {
+    let style = tree_style_cloned(tree, node_id)
+    let raw_padding = style.padding
+    let raw_border = style.border
+    let raw_margin = style.margin
+    let aspect_ratio = style.aspect_ratio
+    let padding = rect_lp_resolve_or_zero(raw_padding, inputs.parent_size.width)
+    let border = rect_lp_resolve_or_zero(raw_border, inputs.parent_size.width)
+    let direction = style.direction
+
+    let sb_x = if style.overflow.y is .Scroll { style.scrollbar_width } else { 0.0 }
+    let sb_y = if style.overflow.x is .Scroll { style.scrollbar_width } else { 0.0 }
+    let scrollbar_gutter = match direction {
+        .Ltr => Rect { left: 0.0, right: sb_x, top: 0.0, bottom: sb_y },
+        .Rtl => Rect { left: sb_x, right: 0.0, top: 0.0, bottom: sb_y },
+    }
+    let padding_border = rect_f32_add(padding, border)
+    let padding_border_size = rect_f32_sum_axes(padding_border)
+    let content_box_inset = rect_f32_add(padding_border, scrollbar_gutter)
+    let box_sizing_adjustment = if style.box_sizing is .ContentBox { padding_border_size } else { Size.zero() }
+
+    let size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
+    let min_size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
+    let max_size = size_opt_maybe_add_f32(
+        size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, inputs.parent_size), aspect_ratio),
+        box_sizing_adjustment,
+    )
+
+    let derived = size_opt_maybe_clamp(
+        size_opt_apply_aspect_ratio(inputs.known_dimensions, aspect_ratio),
+        min_size,
+        max_size,
+    )
+    let known_dimensions = size_opt_or(inputs.known_dimensions, derived)
+    let percentage_basis_dimensions = Size {
+        width: known_dimensions.width,
+        height: if inputs.known_dimensions_are_definite.height { known_dimensions.height } else { .None },
+    }
+    let container_content_box_size = size_opt_maybe_sub_f32(
+        percentage_basis_dimensions,
+        rect_f32_sum_axes(content_box_inset),
+    )
+
+    let is_scroll_container = style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container()
+    let establishes_new_bfc = !(style.display is .Block)
+        || is_scroll_container
+        || !(style.align_content.keyword is .Normal)
+        || style.contain.establishes_formatting_context()
+
+    let children_margins_adjoin_own_edges = Line {
+        start: inputs.vertical_margins_are_collapsible.start
+            && !establishes_new_bfc
+            && !style.position.is_out_of_flow()
+            && padding.top == 0.0
+            && border.top == 0.0,
+        end: inputs.vertical_margins_are_collapsible.end
+            && !establishes_new_bfc
+            && !style.position.is_out_of_flow()
+            && padding.bottom == 0.0
+            && border.bottom == 0.0,
+    }
+    let own_margins_collapse_with_children = Line {
+        start: children_margins_adjoin_own_edges.start,
+        end: children_margins_adjoin_own_edges.end && size.height is .None,
+    }
+    let has_styles_preventing_collapse = !(style.display is .Block)
+        || is_bfc_root
+        || establishes_new_bfc
+        || style.position.is_out_of_flow()
+        || padding.top > 0.0
+        || padding.bottom > 0.0
+        || border.top > 0.0
+        || border.bottom > 0.0
+
+    let text_align = style.text_align
+    let align_content = style.align_content
+    let justify_items = style.justify_items.to_align_items()
+
+    let items = generate_block_item_list(tree, node_id, container_content_box_size)
+
+    let container_outer_width = match known_dimensions.width {
+        .Some(w) => w,
+        .None => {
+            let av_w = avail_maybe_sub(inputs.available_space.width, rect_f32_horizontal_sum(content_box_inset))
+            let intrinsic_w = determine_block_content_width(mut tree, items.view_of(), av_w)
+                + rect_f32_horizontal_sum(content_box_inset)
+            f32_maybe_clamp(intrinsic_w, min_size.width, max_size.width).max(padding_border_size.width)
+        },
+    }
+
+    if inputs.run_mode is .ComputeSize {
+        if known_dimensions.height is .Some(h) {
+            return LayoutOutput.from_outer_size(Size { width: container_outer_width, height: h })
+        }
+        if inputs.axis is .Horizontal {
+            return LayoutOutput.from_outer_size(Size { width: container_outer_width, height: 0.0 })
+        }
+    }
+
+    let container_pct_res_height: Option<f32> = match percentage_basis_dimensions.height {
+        .Some(h) => .Some(h),
+        .None => if inputs.sizing_mode is .InherentSize {
+            opt_maybe_max(size.height, min_size.height)
+        } else {
+            .None
+        },
+    }
+
+    let pct_res_width = inputs.parent_size.width ?? container_outer_width
+    let resolved_padding = rect_lp_resolve_or_zero(raw_padding, .Some(pct_res_width))
+    let resolved_border = rect_lp_resolve_or_zero(raw_border, .Some(pct_res_width))
+    let resolved_content_box_inset = rect_f32_add(rect_f32_add(resolved_padding, resolved_border), scrollbar_gutter)
+
+    let inflow_res = perform_block_in_flow_children(
+        mut tree,
+        inputs.run_mode,
+        mut items,
+        container_outer_width,
+        container_pct_res_height,
+        resolved_content_box_inset,
+        text_align,
+        justify_items,
+        direction,
+        own_margins_collapse_with_children,
+        children_margins_adjoin_own_edges,
+    )
+
+    let intrinsic_outer_height = inflow_res.content_height
+    let first_child_top_margin_set = inflow_res.first_child_top_margin_set
+    let last_child_bottom_margin_set = inflow_res.last_child_bottom_margin_set
+    let first_baseline = inflow_res.first_baseline
+
+    let container_outer_height = match known_dimensions.height {
+        .Some(h) => h.max(padding_border_size.height),
+        .None => f32_maybe_clamp(intrinsic_outer_height, min_size.height, max_size.height).max(padding_border_size.height),
+    }
+    let final_outer_size = Size { width: container_outer_width, height: container_outer_height }
+
+    let height_constrained_by_min_height = match min_size.height {
+        .Some(h) => h > 0.0 && h >= container_outer_height,
+        .None => false,
+    }
+    let own_bottom_margin_collapses = own_margins_collapse_with_children.end && !height_constrained_by_min_height
+
+    if !(align_content.keyword is .Normal) {
+        let container_inner_height = container_outer_height - rect_f32_vertical_sum(resolved_content_box_inset)
+        let inflow_content_height = intrinsic_outer_height - rect_f32_vertical_sum(resolved_content_box_inset)
+        let free_space = container_inner_height - inflow_content_height
+        let group_offset = compute_block_align_content_offset(align_content, free_space)
+        first_baseline = match first_baseline {
+            .Some(b) => .Some(b + group_offset),
+            .None => .None,
+        }
+        for i in 0..items.len() {
+            if items[i].final_layout is .Some(fl) {
+                let shifted = Layout {
+                    location: Point { x: fl.location.x, y: fl.location.y + group_offset },
+                    ..fl
+                }
+                items[i].final_layout = .Some(shifted)
+            }
+            if items[i].position.is_out_of_flow() {
+                items[i].static_position.y = items[i].static_position.y + group_offset
+            }
+        }
+    }
+
+    let all_in_flow_collapse_through = for i in 0..items.len() {
+        if !items[i].position.is_out_of_flow() && !items[i].can_be_collapsed_through {
+            break false
+        }
+    } else {
+        true
+    }
+    let can_be_collapsed_through = !has_styles_preventing_collapse
+        && container_outer_height == 0.0
+        && all_in_flow_collapse_through
+
+    let top_margin_out = if own_margins_collapse_with_children.start {
+        first_child_top_margin_set
+    } else {
+        CollapsibleMarginSet.from_margin(raw_margin.top.resolve_or_zero(inputs.parent_size.width))
+    }
+    let bottom_margin_out = if own_bottom_margin_collapses {
+        last_child_bottom_margin_set
+    } else {
+        CollapsibleMarginSet.from_margin(raw_margin.bottom.resolve_or_zero(inputs.parent_size.width))
+    }
+
+    let output = LayoutOutput {
+        size: final_outer_size,
+        content_size: inflow_res.content_size,
+        overflow: ScrollableOverflow.from_size(inflow_res.content_size),
+        baselines: Baselines.from_first(first_baseline),
+        top_margin: top_margin_out,
+        bottom_margin: bottom_margin_out,
+        margins_can_collapse_through: can_be_collapsed_through,
+        oof_candidates: Vec.new(),
+        oof_positioning_area: .None,
+    }
+
+    if inputs.run_mode is .ComputeSize {
+        return output
+    }
+
+    for i in 0..items.len() {
+        if items[i].final_layout is .Some(fl) {
+            tree_set_unrounded_layout(mut tree, items[i].node_id, fl)
+        }
+    }
+
+    let candidates: Vec<OofCandidate> = Vec.new()
+    for i in 0..items.len() {
+        if items[i].position.is_out_of_flow() {
+            let inline_area = Line {
+                start: resolved_content_box_inset.left,
+                end: container_outer_width - resolved_content_box_inset.right,
+            }
+            let block_area = Line {
+                start: items[i].static_position.y,
+                end: items[i].static_position.y,
+            }
+            let js_raw = match items[i].justify_self {
+                .Some(js) => js.to_align_items(),
+                .None => justify_items,
+            }
+            let as_raw = match items[i].align_self {
+                .Some(als) => als.to_align_items(),
+                .None => AlignItems.normal(),
+            }
+            let js = js_raw.resolve_self_relative(items[i].direction, direction, true)
+            let als = as_raw.resolve_self_relative(items[i].direction, direction, false)
+            candidates.push(OofCandidate {
+                node: items[i].node_id,
+                order: items[i].order,
+                position: items[i].position,
+                static_position: Point {
+                    x: AxisStaticPosition.from_alignment(js, inline_area, direction.is_rtl()),
+                    y: AxisStaticPosition.from_alignment(als, block_area, false),
+                },
+            })
+        } else if !items[i].oof_candidates.is_empty() {
+            let bubbled = items[i].oof_candidates.clone()
+            if items[i].final_layout is .Some(fl) {
+                translate_oof_candidates(mut bubbled, fl.location)
+            }
+            for c in bubbled {
+                candidates.push(c)
+            }
+        }
+    }
+
+    let abs_inset = rect_f32_add(resolved_border, scrollbar_gutter)
+    let abs_area_size = size_f32_sub(final_outer_size, rect_f32_sum_axes(abs_inset))
+    let abs_area_offset = Point { x: abs_inset.left, y: abs_inset.top }
+    output.oof_candidates = move candidates
+    output.oof_positioning_area = .Some(OofPositioningArea { size: abs_area_size, offset: abs_area_offset })
+
+    let child_len = tree_child_count(tree, node_id)
+    for ord in 0..child_len {
+        let child = tree_child_id(tree, node_id, ord)
+        if tree_node_display(tree, child) is .None {
+            tree_set_unrounded_layout(mut tree, child, Layout.with_order(ord.to_u32()))
+            let _ = perform_child_layout(
+                mut tree,
+                child,
+                Size.none(),
+                Size.none(),
+                AvailableSpace.size_max_content(),
+                .InherentSize,
+                Line.both_false(),
+            )
+        }
+    }
+
+    output
+}
+
+priv fn generate_block_item_list(
+    tree: TaffyTree,
+    node: NodeId,
+    node_inner_size: Size<Option<f32>>,
+) -> Vec<BlockItem> {
+    let items: Vec<BlockItem> = Vec.new()
+    let kids = tree_children_cloned(tree, node)
+    let order: u32 = 0
+    for child_id in kids {
+        let child_style = tree_style_cloned(tree, child_id)
+        if child_style.display is .None {
+            continue
+        }
+        let aspect_ratio = child_style.aspect_ratio
+        let padding = rect_lp_resolve_or_zero(child_style.padding, node_inner_size.width)
+        let border = rect_lp_resolve_or_zero(child_style.border, node_inner_size.width)
+        let pb_sum = rect_f32_sum_axes(rect_f32_add(padding, border))
+        let box_sizing_adj = if child_style.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+
+        let is_block = child_style.display is .Block
+        let is_table = child_style.item_is_table
+        let is_cr = child_style.item_is_compressible_replaced
+        let min_content_width_cap: Option<f32> = if is_cr {
+            let w = child_style.size.width.maybe_resolve(.Some(0.0))
+            let mw = child_style.max_size.width.maybe_resolve(.Some(0.0))
+            let base: Option<f32> = match w {
+                .Some(wv) => .Some(f32_maybe_min(wv, mw)),
+                .None => mw,
+            }
+            opt_maybe_add_f32(base, box_sizing_adj.width)
+        } else {
+            .None
+        }
+        let is_scroll = child_style.overflow.x.is_scroll_container() || child_style.overflow.y.is_scroll_container()
+        let is_in_same_bfc = is_block
+            && !is_table
+            && !child_style.item_is_replaced
+            && !child_style.position.is_out_of_flow()
+            && !is_scroll
+            && !child_style.contain.establishes_formatting_context()
+            && child_style.align_content.keyword is .Normal
+
+        items.push(BlockItem {
+            node_id: child_id,
+            order,
+            is_table,
+            is_compressible_replaced: is_cr,
+            min_content_width_cap,
+            is_in_same_bfc,
+            size_style: child_style.size,
+            size: size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_dim_maybe_resolve(child_style.size, node_inner_size), aspect_ratio),
+                box_sizing_adj,
+            ),
+            min_size: size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(child_style.min_size, node_inner_size), aspect_ratio),
+                box_sizing_adj,
+            ),
+            max_size: size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(child_style.max_size, node_inner_size), aspect_ratio),
+                box_sizing_adj,
+            ),
+            overflow: child_style.overflow,
+            scrollbar_width: child_style.scrollbar_width,
+            position: child_style.position,
+            direction: child_style.direction,
+            align_self: child_style.align_self,
+            justify_self: child_style.justify_self,
+            inset: child_style.inset,
+            margin: child_style.margin,
+            padding,
+            border,
+            padding_border_sum: pb_sum,
+            computed_size: Size.zero(),
+            static_position: Point.zero(),
+            can_be_collapsed_through: false,
+            final_layout: .None,
+            oof_candidates: Vec.new(),
+        })
+        order = order + 1
+    }
+    items
+}
+
+priv fn resolve_block_stretch_height(
+    height_style: Dimension,
+    container_inner_height: Option<f32>,
+    item_margin: Rect<f32>,
+    margins_treated_as_zero: Line<bool>,
+) -> Option<f32> {
+    if !height_style.is_stretch() {
+        return .None
+    }
+    let .Some(h0) = container_inner_height else { return .None }
+    let h = h0
+    if !margins_treated_as_zero.start {
+        h = h - item_margin.top
+    }
+    if !margins_treated_as_zero.end {
+        h = h - item_margin.bottom
+    }
+    .Some(h)
+}
+
+priv fn resolve_block_relative_offset(
+    item: BlockItem,
+    parent_size: Size<Option<f32>>,
+    direction: Direction,
+) -> Point<f32> {
+    if !(item.position is .Relative) {
+        return Point.zero()
+    }
+    let inset = rect_lpa_maybe_resolve_size(item.inset, parent_size)
+    let x = if direction.is_rtl() {
+        match inset.right {
+            .Some(r) => -r,
+            .None => inset.left ?? 0.0,
+        }
+    } else {
+        match inset.left {
+            .Some(l) => l,
+            .None => match inset.right {
+                .Some(r) => -r,
+                .None => 0.0,
+            },
+        }
+    }
+    let y = match inset.top {
+        .Some(t) => t,
+        .None => match inset.bottom {
+            .Some(b) => -b,
+            .None => 0.0,
+        },
+    }
+    Point { x, y }
+}
+
+priv fn determine_block_content_width(
+    mut tree: TaffyTree,
+    items: [BlockItem],
+    available_width: AvailableSpace,
+) -> f32 needs { LeafMeasure } {
+    let max_child_width: f32 = 0.0
+    for item in items {
+        if item.position.is_out_of_flow() {
+            continue
+        }
+        let kd = size_opt_maybe_clamp(item.size, item.min_size, item.max_size)
+        let x_margin_sum = rect_f32_horizontal_sum(
+            rect_lpa_resolve_or_zero(item.margin, available_width.into_option()),
+        )
+        let width = match kd.width {
+            .Some(w) => w,
+            .None => {
+                let item_av_w = match resolve_sizing_keyword(item.size_style.width, .None, .None) {
+                    .Some(.Measure(aw)) => aw,
+                    .Some(.Exact(ew)) => AvailableSpace.Definite(ew),
+                    .None => avail_maybe_sub(available_width, x_margin_sum),
+                }
+                let measured_w = measure_child_size(
+                    mut tree,
+                    item.node_id,
+                    kd,
+                    Size.none(),
+                    Size { width: item_av_w, height: .MinContent },
+                    .InherentSize,
+                    .Horizontal,
+                    if item.is_in_same_bfc { Line.both_true() } else { Line.both_false() },
+                )
+                match (item.min_content_width_cap, item_av_w) {
+                    (.Some(cap), .MinContent) => f32_maybe_max(measured_w.min(cap), item.min_size.width),
+                    (.Some(cap), .Definite(av)) => f32_maybe_max(measured_w.min(cap.max(av)), item.min_size.width),
+                    _ => measured_w,
+                }
+            },
+        }
+        let total = width.max(item.padding_border_sum.width) + x_margin_sum
+        max_child_width = max_child_width.max(total)
+    }
+    max_child_width
+}
+
+priv fn block_item_known_dimensions(
+    mut tree: TaffyTree,
+    item: BlockItem,
+    stretch_width: f32,
+    container_inner_width: f32,
+    container_pct_res_height: Option<f32>,
+    item_non_auto_margin: Rect<f32>,
+    children_margins_adjoin_own_edges: Line<bool>,
+    parent_size: Size<Option<f32>>,
+    is_stretch: bool,
+    is_fit_content: bool,
+) -> Size<Option<f32>> needs { LeafMeasure } {
+    if (item.is_table || item.is_compressible_replaced) && !is_stretch {
+        return Size.none()
+    }
+    let width_style = if is_fit_content && item.size_style.width.is_auto() {
+        Dimension.fit_content()
+    } else {
+        item.size_style.width
+    }
+    let keyword_width: Option<f32> = match resolve_sizing_keyword(
+        width_style,
+        .Some(stretch_width),
+        .Some(container_inner_width),
+    ) {
+        .Some(.Exact(w)) => .Some(w),
+        .Some(.Measure(av_w)) => .Some(measure_child_size(
+            mut tree,
+            item.node_id,
+            Size.none(),
+            parent_size,
+            Size { width: av_w, height: .MaxContent },
+            .InherentSize,
+            .Horizontal,
+            if item.is_in_same_bfc { Line.both_true() } else { Line.both_false() },
+        )),
+        .None => .None,
+    }
+    let keyword_height = resolve_block_stretch_height(
+        item.size_style.height,
+        container_pct_res_height,
+        item_non_auto_margin,
+        children_margins_adjoin_own_edges,
+    )
+    let w_base = match item.size.width {
+        .Some(w) => w,
+        .None => keyword_width ?? stretch_width,
+    }
+    let w_clamped = f32_maybe_clamp(w_base, item.min_size.width, item.max_size.width)
+    let h_base: Option<f32> = match item.size.height {
+        .Some(h) => .Some(h),
+        .None => keyword_height,
+    }
+    size_opt_maybe_clamp(
+        Size { width: .Some(w_clamped), height: h_base },
+        item.min_size,
+        item.max_size,
+    )
+}
+
+@derive(Copy)
+priv struct BlockInFlowResult {
+    content_size: Size<f32>
+    content_height: f32
+    first_child_top_margin_set: CollapsibleMarginSet
+    last_child_bottom_margin_set: CollapsibleMarginSet
+    first_baseline: Option<f32>
+}
+
+priv fn perform_block_in_flow_children(
+    mut tree: TaffyTree,
+    run_mode: RunMode,
+    mut items: Vec<BlockItem>,
+    container_outer_width: f32,
+    container_pct_res_height_outer: Option<f32>,
+    resolved_content_box_inset: Rect<f32>,
+    text_align: TextAlign,
+    justify_items: AlignItems,
+    direction: Direction,
+    own_margins_collapse_with_children: Line<bool>,
+    children_margins_adjoin_own_edges: Line<bool>,
+) -> BlockInFlowResult needs { LeafMeasure } {
+    let container_inner_width = (container_outer_width - rect_f32_horizontal_sum(resolved_content_box_inset)).max(0.0)
+    let container_pct_res_height = opt_maybe_sub_f32(
+        container_pct_res_height_outer,
+        rect_f32_vertical_sum(resolved_content_box_inset),
+    )
+    let parent_size: Size<Option<f32>> = Size { width: .Some(container_inner_width), height: container_pct_res_height }
+
+    let content_size = Size.zero()
+    let committed_y_offset = resolved_content_box_inset.top
+    let y_offset_for_absolute = resolved_content_box_inset.top
+    let first_child_top_margin_set = CollapsibleMarginSet.zero()
+    let active_collapsible_margin_set = CollapsibleMarginSet.zero()
+    let is_collapsing_with_first_margin_set = true
+    let first_baseline: Option<f32> = .None
+
+    for i in 0..items.len() {
+        if items[i].position.is_out_of_flow() {
+            let x = match direction {
+                .Ltr => resolved_content_box_inset.left,
+                .Rtl => container_outer_width - resolved_content_box_inset.right,
+            }
+            items[i].static_position = Point { x, y: y_offset_for_absolute }
+            continue
+        }
+
+        let item = items[i].clone()
+        let item_margin = rect_lpa_maybe_resolve_single(item.margin, .Some(container_inner_width))
+        let item_non_auto_margin = rect_opt_unwrap_or_zero(item_margin)
+        let item_non_auto_x_margin_sum = rect_f32_horizontal_sum(item_non_auto_margin)
+        let scrollbar_size = Size {
+            width: if item.overflow.y is .Scroll { item.scrollbar_width } else { 0.0 },
+            height: if item.overflow.x is .Scroll { item.scrollbar_width } else { 0.0 },
+        }
+
+        let js_raw = match item.justify_self {
+            .Some(js) => js.to_align_items(),
+            .None => justify_items,
+        }
+        let justify_self = js_raw.resolve_self_relative(item.direction, direction, true)
+        let is_stretch = justify_self.keyword is .Stretch
+        let non_stretch_js: Option<AlignItems> = match justify_self.keyword {
+            .Normal | .Stretch => .None,
+            _ => .Some(justify_self),
+        }
+
+        let stretch_width = (container_inner_width - item_non_auto_x_margin_sum).max(0.0)
+        let item_kd = block_item_known_dimensions(
+            mut tree,
+            item,
+            stretch_width,
+            container_inner_width,
+            container_pct_res_height,
+            item_non_auto_margin,
+            children_margins_adjoin_own_edges,
+            parent_size,
+            is_stretch,
+            non_stretch_js is .Some(_),
+        )
+        let item_inputs = LayoutInput {
+            run_mode,
+            sizing_mode: .InherentSize,
+            axis: .Both,
+            known_dimensions: item_kd,
+            known_dimensions_are_definite: Size { width: true, height: true },
+            parent_size,
+            available_space: Size { width: .Definite(stretch_width), height: .MaxContent },
+            vertical_margins_are_collapsible: if item.is_in_same_bfc { Line.both_true() } else { Line.both_false() },
+        }
+
+        let y_margin_offset: f32 = 0.0
+        if !item.is_in_same_bfc {
+            if !is_collapsing_with_first_margin_set || !own_margins_collapse_with_children.start {
+                y_margin_offset = active_collapsible_margin_set
+                    .collapse_with_margin(item_non_auto_margin.top)
+                    .resolve()
+            }
+        }
+
+        let item_layout = if item.is_in_same_bfc {
+            compute_block_child_layout(mut tree, item.node_id, item_inputs, false)
+        } else {
+            compute_child_layout(mut tree, item.node_id, item_inputs)
+        }
+        items[i].oof_candidates = move item_layout.oof_candidates
+        let final_size = item_layout.size
+
+        let top_margin_set = item_layout.top_margin.collapse_with_margin(item_margin.top ?? 0.0)
+        let bottom_margin_set = item_layout.bottom_margin.collapse_with_margin(item_margin.bottom ?? 0.0)
+
+        let free_x_space = (stretch_width - final_size.width).max(0.0)
+        let auto_count: u32 = (if item_margin.left is .None { 1u32 } else { 0u32 })
+            + (if item_margin.right is .None { 1u32 } else { 0u32 })
+        let x_auto_margin = if auto_count > 0u32 { free_x_space / auto_count.to_f32() } else { 0.0 }
+        let resolved_margin = Rect {
+            left: item_margin.left ?? x_auto_margin,
+            right: item_margin.right ?? x_auto_margin,
+            top: item_margin.top ?? 0.0,
+            bottom: item_margin.bottom ?? 0.0,
+        }
+
+        let inset_offset = resolve_block_relative_offset(item, parent_size, direction)
+
+        if item.is_in_same_bfc
+            && (!is_collapsing_with_first_margin_set || !own_margins_collapse_with_children.start)
+        {
+            y_margin_offset = active_collapsible_margin_set.collapse_with_set(top_margin_set).resolve()
+        }
+
+        items[i].computed_size = final_size
+        items[i].can_be_collapsed_through = item_layout.margins_can_collapse_through
+        let loc_x = match direction {
+            .Ltr => resolved_content_box_inset.left + inset_offset.x + resolved_margin.left,
+            .Rtl => container_outer_width
+                - resolved_content_box_inset.right
+                - final_size.width
+                - resolved_margin.right
+                + inset_offset.x,
+        }
+        let loc_y = committed_y_offset + y_margin_offset + inset_offset.y
+        let location = Point { x: loc_x, y: loc_y }
+
+        let has_auto_x_margin = item_margin.left is .None || item_margin.right is .None
+        let item_outer_width = final_size.width + rect_f32_horizontal_sum(resolved_margin)
+        if !has_auto_x_margin && non_stretch_js is .Some(js) {
+            let free_x = container_inner_width - item_outer_width
+            let kw = resolve_self_alignment_safety(js, free_x < 0.0)
+            let offset = match kw {
+                .Center => free_x / 2.0,
+                .End | .FlexEnd | .SelfEnd => if !direction.is_rtl() { free_x } else { 0.0 },
+                _ => if direction.is_rtl() { free_x } else { 0.0 },
+            }
+            location.x = resolved_content_box_inset.left + resolved_margin.left + inset_offset.x + offset
+        } else if non_stretch_js is .None && item_outer_width < container_inner_width {
+            let free_x = container_inner_width - item_outer_width
+            match (text_align, direction) {
+                (.LegacyLeft, .Rtl) => { location.x = location.x - free_x },
+                (.LegacyRight, .Ltr) => { location.x = location.x + free_x },
+                (.LegacyCenter, .Ltr) => { location.x = location.x + free_x / 2.0 },
+                (.LegacyCenter, .Rtl) => { location.x = location.x - free_x / 2.0 },
+                _ => {},
+            }
+        }
+
+        if first_baseline is .None {
+            if child_first_baseline(item_layout.baselines.first, final_size.height, item.overflow.y) is .Some(cb) {
+                first_baseline = .Some(location.y - inset_offset.y + cb)
+            }
+        }
+
+        items[i].final_layout = .Some(Layout {
+            order: item.order,
+            location,
+            size: final_size,
+            content_size: item_layout.content_size,
+            scrollbar_size,
+            border: item.border,
+            padding: item.padding,
+            margin: resolved_margin,
+        })
+
+        content_size = Size {
+            width: content_size.width.max(location.x + final_size.width),
+            height: content_size.height.max(location.y + final_size.height),
+        }
+
+        if is_collapsing_with_first_margin_set {
+            if item_layout.margins_can_collapse_through {
+                first_child_top_margin_set = first_child_top_margin_set
+                    .collapse_with_set(top_margin_set)
+                    .collapse_with_set(bottom_margin_set)
+            } else {
+                first_child_top_margin_set = first_child_top_margin_set.collapse_with_set(top_margin_set)
+                is_collapsing_with_first_margin_set = false
+            }
+        }
+
+        if item_layout.margins_can_collapse_through {
+            active_collapsible_margin_set = active_collapsible_margin_set
+                .collapse_with_set(top_margin_set)
+                .collapse_with_set(bottom_margin_set)
+            y_offset_for_absolute = committed_y_offset + final_size.height + y_margin_offset
+        } else {
+            committed_y_offset = location.y - inset_offset.y + final_size.height
+            active_collapsible_margin_set = bottom_margin_set
+            y_offset_for_absolute = committed_y_offset + active_collapsible_margin_set.resolve()
+        }
+    }
+
+    let last_child_bottom_margin_set = active_collapsible_margin_set
+    let bottom_y_margin_offset = if own_margins_collapse_with_children.end
+        || (is_collapsing_with_first_margin_set && own_margins_collapse_with_children.start)
+    {
+        0.0
+    } else {
+        last_child_bottom_margin_set.resolve()
+    }
+
+    committed_y_offset = committed_y_offset + resolved_content_box_inset.bottom + bottom_y_margin_offset
+    BlockInFlowResult {
+        content_size,
+        content_height: committed_y_offset.max(0.0),
+        first_child_top_margin_set,
+        last_child_bottom_margin_set,
+        first_baseline,
+    }
+}

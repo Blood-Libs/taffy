@@ -1,0 +1,315 @@
+/// Core unit, regression, cache, MeasureFunc, rounding, and Ahem test harness for `taffy`.
+namespace taffy
+
+priv fn assert_f32_near(actual: f32, expected: f32) {
+    assert (actual - expected).abs() < 0.1
+}
+
+priv fn assert_layout(tree: TaffyTree, node: NodeId, x: f32, y: f32, w: f32, h: f32) fails { TaffyError } {
+    let l = tree.layout(node)?
+    assert_f32_near(l.location.x, x)
+    assert_f32_near(l.location.y, y)
+    assert_f32_near(l.size.width, w)
+    assert_f32_near(l.size.height, h)
+}
+
+/// Measures Ahem-style text (each ASCII char = 10x10px, zero-width space `\u{200B}` separates breakable words).
+priv fn measure_ahem_text(
+    text: view str,
+    known_dimensions: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+) -> Size<f32> {
+    let h_width: f32 = 10.0
+    let h_height: f32 = 10.0
+    // Collect word byte lengths split by UTF-8 ZWS (0xE2 0x80 0x8B) without copying
+    let n = text.len()
+    let word_lens: Vec<u64> = Vec.new()
+    let cur_len: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if i + 2 < n && text.byte(i) == 0xe2u8 && text.byte(i + 1) == 0x80u8 && text.byte(i + 2) == 0x8bu8 {
+            word_lens.push(cur_len)
+            cur_len = 0
+            i = i + 3
+        } else {
+            cur_len = cur_len + 1
+            i = i + 1
+        }
+    }
+    word_lens.push(cur_len)
+
+    if word_lens.is_empty() {
+        return Size.zero()
+    }
+    let min_line_len: u64 = 0
+    let max_line_len: u64 = 0
+    for wl in word_lens {
+        if wl > min_line_len { min_line_len = wl }
+        max_line_len = max_line_len + wl
+    }
+    let min_w = min_line_len.to_f32() * h_width
+    let max_w = max_line_len.to_f32() * h_width
+    let inline_size = match known_dimensions.width {
+        .Some(w) => w.max(min_w),
+        .None => {
+            let raw = match available_space.width {
+                .MinContent => min_w,
+                .MaxContent => max_w,
+                .Definite(av) => av.min(max_w),
+            }
+            raw.max(min_w)
+        },
+    }
+    let block_size = match known_dimensions.height {
+        .Some(h) => h,
+        .None => {
+            let cap = (inline_size / h_width).floor().max(0.0).to_u64()
+            let line_count: u64 = 1
+            let cur: u64 = 0
+            for wl in word_lens {
+                if cur + wl > cap {
+                    if cur > 0 {
+                        line_count = line_count + 1
+                    }
+                    cur = wl
+                } else {
+                    cur = cur + wl
+                }
+            }
+            line_count.to_f32() * h_height
+        },
+    }
+    Size { width: inline_size, height: block_size }
+}
+
+/// Helper building Ahem `LayoutOutput` with Chrome-compatible horizontal baselines.
+priv fn compute_ahem_leaf(inputs: LayoutInput, style: Style, text: view str) -> LayoutOutput {
+    let out = compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, avail: Size<AvailableSpace>| -> Size<f32> {
+        match (known.width, known.height) {
+            (.Some(w), .Some(h)) => Size { width: w, height: h },
+            _ => {
+                let m = measure_ahem_text(text, known, avail)
+                Size { width: known.width ?? m.width, height: known.height ?? m.height }
+            },
+        }
+    })
+    let padding = rect_lp_resolve_or_zero(style.padding, inputs.parent_size.width)
+    let border = rect_lp_resolve_or_zero(style.border, inputs.parent_size.width)
+    let first = padding.top + border.top + 8.0
+    let last = out.size.height - padding.bottom - border.bottom - 2.0
+    out.baselines = Baselines { first: .Some(first), last: .Some(last.max(first)) }
+    out
+}
+
+/// Custom `MeasureFunc` layer demonstrating pure dynamic leaf sizing without stored closures.
+priv layer FixedAndWrapMeasure(fixed_leaf: NodeId, text_leaf: NodeId): MeasureFunc {
+    fn measure(
+        node_id: NodeId,
+        known_dimensions: Size<Option<f32>>,
+        available_space: Size<AvailableSpace>,
+        _style: Style,
+    ) -> Size<f32> {
+        if node_id == fixed_leaf {
+            Size { width: known_dimensions.width ?? 40.0, height: known_dimensions.height ?? 25.0 }
+        } else if node_id == text_leaf {
+            measure_ahem_text("HHH\u{200B}HHH\u{200B}HHH", known_dimensions, available_space)
+        } else {
+            Size { width: known_dimensions.width ?? 0.0, height: known_dimensions.height ?? 0.0 }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core TaffyTree, SlotMap, Cache, MeasureFunc, Rounding, Display.None tests
+// ---------------------------------------------------------------------------
+
+test "taffy_tree_crud_and_stale_slotmap_keys" {
+    let tree = TaffyTree.new()
+    assert tree.total_node_count() == 0
+
+    let c1 = tree.new_leaf(Style { size: Size { width: .Length(20.0), height: .Length(10.0) }, ..Style.default() })
+    let c2 = tree.new_leaf(Style { size: Size { width: .Length(30.0), height: .Length(10.0) }, ..Style.default() })
+    let c3 = tree.new_leaf(Style { size: Size { width: .Length(40.0), height: .Length(10.0) }, ..Style.default() })
+    let root = tree.new_with_children(Style.default(), [c1, c3])?
+    assert tree.total_node_count() == 4
+    assert tree.child_count(root)? == 2
+    assert tree.parent(c1)? == .Some(root)
+
+    tree.insert_child_at_index(root, 1, c2)?
+    assert tree.child_count(root)? == 3
+    let kids = tree.children(root)?
+    assert kids[0] == c1 && kids[1] == c2 && kids[2] == c3
+
+    let removed = tree.remove_child(root, c2)?
+    assert removed == c2
+    assert tree.parent(c2)? is .None
+    assert tree.child_count(root)? == 2
+
+    let _ = tree.remove(c2)?
+    assert tree.total_node_count() == 3
+
+    // Stale SlotMap key must fail with InvalidNode
+    let stale_err = try {
+        let _ = tree.style(c2)?
+        false
+    } catch {
+        TaffyError.InvalidNode(_) => true,
+        TaffyError.ChildIndexOutOfBounds { .. } => false,
+    }
+    assert stale_err
+
+    // Out-of-bounds index must fail cleanly
+    let oob_err = try {
+        let _ = tree.remove_child_at_index(root, 99)?
+        false
+    } catch {
+        TaffyError.ChildIndexOutOfBounds { .. } => true,
+        TaffyError.InvalidNode(_) => false,
+    }
+    assert oob_err
+}
+
+test "taffy_cache_avoids_exponential_blowup_on_deep_nested_flex" {
+    // Without per-node LayoutCache, 24 nested flex containers with 2 children each would take > 2^24 calls.
+    let tree = TaffyTree.new()
+    let cur = tree.new_leaf(Style {
+        size: Size { width: .Length(10.0), height: .Length(10.0) },
+        ..Style.default()
+    })
+    for depth in 0..24 {
+        let sibling = tree.new_leaf(Style {
+            size: Size { width: .Length(5.0), height: .Length(5.0) },
+            ..Style.default()
+        })
+        let dir: FlexDirection = if depth % 2 == 0 { .Row } else { .Column }
+        cur = tree.new_with_children(
+            Style { display: .Flex, flex_direction: dir, ..Style.default() },
+            [cur, sibling],
+        )?
+    }
+    tree.compute_layout(cur, AvailableSpace.size_max_content())?
+    let root_l = tree.layout(cur)?
+    // 12 row additions of 5px + 10px = 70px; 12 col additions of 5px + 10px = 70px
+    assert_f32_near(root_l.size.width, 70.0)
+    assert_f32_near(root_l.size.height, 70.0)
+    assert !tree.dirty(cur)?
+
+    // Mutating style invalidates cache up to root (depth=23 was Column, switching to Row adds sibling 5px + padding 10px)
+    tree.set_style(cur, Style { display: .Flex, flex_direction: .Row, padding: Rect { left: .Length(5.0), right: .Length(5.0), top: .Length(0.0), bottom: .Length(0.0) }, ..Style.default() })?
+    assert tree.dirty(cur)?
+    tree.compute_layout(cur, AvailableSpace.size_max_content())?
+    let root_l2 = tree.layout(cur)?
+    assert_f32_near(root_l2.size.width, 85.0)
+}
+
+test "taffy_service_measure_func_dynamic_text_and_fixed" {
+    let tree = TaffyTree.new()
+    let fixed_leaf = tree.new_leaf(Style.default())
+    let text_leaf = tree.new_leaf(Style.default())
+    let root = tree.new_with_children(
+        Style {
+            display: .Flex,
+            flex_direction: .Column,
+            size: Size { width: .Length(50.0), height: .Auto },
+            ..Style.default()
+        },
+        [fixed_leaf, text_leaf],
+    )?
+
+    provide { FixedAndWrapMeasure(fixed_leaf, text_leaf) } {
+        tree.compute_layout_with_measure(root, AvailableSpace.size_max_content())?
+    }
+
+    assert_layout(tree, root, 0.0, 0.0, 50.0, 55.0)?
+    assert_layout(tree, fixed_leaf, 0.0, 0.0, 50.0, 25.0)?
+    assert_layout(tree, text_leaf, 0.0, 25.0, 50.0, 30.0)?
+}
+
+test "taffy_round_layout_eliminates_subpixel_gaps" {
+    // 3 equal flex-grow: 1 children in a 100px wide container => 33.333...px each.
+    // Cumulative rounding produces [0..33], [33..67], [67..100] with zero gaps!
+    let tree = TaffyTree.new()
+    let c1 = tree.new_leaf(Style { flex_grow: 1.0, size: Size { width: .Auto, height: .Length(20.0) }, ..Style.default() })
+    let c2 = tree.new_leaf(Style { flex_grow: 1.0, size: Size { width: .Auto, height: .Length(20.0) }, ..Style.default() })
+    let c3 = tree.new_leaf(Style { flex_grow: 1.0, size: Size { width: .Auto, height: .Length(20.0) }, ..Style.default() })
+    let root = tree.new_with_children(
+        Style {
+            display: .Flex,
+            size: Size { width: .Length(100.0), height: .Length(20.0) },
+            ..Style.default()
+        },
+        [c1, c2, c3],
+    )?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+
+    let l1 = tree.layout(c1)?
+    let l2 = tree.layout(c2)?
+    let l3 = tree.layout(c3)?
+    assert l1.location.x == 0.0 && l1.size.width == 33.0
+    assert l2.location.x == 33.0 && l2.size.width == 34.0
+    assert l3.location.x == 67.0 && l3.size.width == 33.0
+    assert l1.size.width + l2.size.width + l3.size.width == 100.0
+
+    // With rounding disabled, raw fractional widths are preserved
+    tree.disable_rounding()
+    tree.mark_dirty(root)?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+    let u1 = tree.layout(c1)?
+    assert (u1.size.width - 33.333332).abs() < 0.01
+}
+
+test "taffy_display_none_zeroes_subtree_recursively" {
+    let tree = TaffyTree.new()
+    let grand = tree.new_leaf(Style { size: Size { width: .Length(50.0), height: .Length(50.0) }, ..Style.default() })
+    let hidden = tree.new_with_children(
+        Style { display: .None, size: Size { width: .Length(100.0), height: .Length(100.0) }, ..Style.default() },
+        [grand],
+    )?
+    let visible = tree.new_leaf(Style { size: Size { width: .Length(40.0), height: .Length(30.0) }, ..Style.default() })
+    let root = tree.new_with_children(
+        Style { display: .Flex, ..Style.default() },
+        [hidden, visible],
+    )?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+
+    assert_layout(tree, root, 0.0, 0.0, 40.0, 30.0)?
+    assert_layout(tree, hidden, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, grand, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, visible, 0.0, 0.0, 40.0, 30.0)?
+}
+
+test "taffy_detailed_grid_info_tracks_and_gutters" {
+    let tree = TaffyTree.new()
+    let a = tree.new_leaf(Style.default())
+    let b = tree.new_leaf(Style.default())
+    let root = tree.new_with_children(
+        Style {
+            display: .Grid,
+            size: Size { width: .Length(220.0), height: .Length(100.0) },
+            gap: Size { width: .Length(20.0), height: .Length(0.0) },
+            grid_template_columns: [
+                GridTemplateComponent.single(TrackSizingFunction.fr(1.0)),
+                GridTemplateComponent.single(TrackSizingFunction.fr(3.0)),
+            ],
+            grid_template_rows: [
+                GridTemplateComponent.single(TrackSizingFunction.length(100.0)),
+            ],
+            ..Style.default()
+        },
+        [a, b],
+    )?
+    tree.compute_layout(root, AvailableSpace.size_max_content())?
+    assert_layout(tree, a, 0.0, 0.0, 50.0, 100.0)?
+    assert_layout(tree, b, 70.0, 0.0, 150.0, 100.0)?
+
+    let .Some(info) = tree.detailed_grid_info(root)? else {
+        assert false
+        return
+    }
+    assert info.columns.explicit_tracks == 2u16
+    assert info.columns.track_sizes.len() == 2
+    assert_f32_near(info.columns.track_sizes[0], 50.0)
+    assert_f32_near(info.columns.track_sizes[1], 150.0)
+    assert info.columns.gutter_sizes.len() == 1
+    assert_f32_near(info.columns.gutter_sizes[0], 20.0)
+}

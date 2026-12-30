@@ -1,0 +1,516 @@
+/// Core geometry types and numerical helpers for `taffy`.
+namespace taffy
+
+/// The simple absolute horizontal and vertical axis.
+@derive(Copy, Eq, Show)
+pub enum AbsoluteAxis {
+    Horizontal
+    Vertical
+}
+
+/// Returns the perpendicular absolute axis.
+pub fn AbsoluteAxis.other_axis(axis: AbsoluteAxis) -> AbsoluteAxis {
+    match axis {
+        .Horizontal => .Vertical,
+        .Vertical => .Horizontal,
+    }
+}
+
+/// The CSS abstract axis (inline vs block, horizontal writing mode).
+@derive(Copy, Eq, Show)
+pub enum AbstractAxis {
+    Inline
+    Block
+}
+
+/// Returns the perpendicular abstract axis.
+pub fn AbstractAxis.other(axis: AbstractAxis) -> AbstractAxis {
+    match axis {
+        .Inline => .Block,
+        .Block => .Inline,
+    }
+}
+
+/// Converts an abstract axis to an absolute axis (horizontal writing mode).
+pub fn AbstractAxis.to_abs(axis: AbstractAxis) -> AbsoluteAxis {
+    match axis {
+        .Inline => .Horizontal,
+        .Block => .Vertical,
+    }
+}
+
+/// Container holding a value for both absolute axes.
+@derive(Copy, Eq, Show)
+pub struct InBothAbsAxis<T> {
+    pub horizontal: T
+    pub vertical: T
+}
+
+/// 2D size with width and height components.
+@derive(Copy, Eq, Show)
+pub struct Size<T> {
+    pub width: T
+    pub height: T
+}
+
+/// 2D point with x and y coordinates.
+@derive(Copy, Eq, Show)
+pub struct Point<T> {
+    pub x: T
+    pub y: T
+}
+
+/// Axis-aligned rectangle edges (left, right, top, bottom).
+@derive(Copy, Eq, Show)
+pub struct Rect<T> {
+    pub left: T
+    pub right: T
+    pub top: T
+    pub bottom: T
+}
+
+/// Start and end values along a single axis.
+@derive(Copy, Eq, Show)
+pub struct Line<T> {
+    pub start: T
+    pub end: T
+}
+
+/// Pair of minimum and maximum bounds.
+@derive(Copy, Eq, Show)
+pub struct MinMax<Min, Max> {
+    pub min: Min
+    pub max: Max
+}
+
+/// Zero `Size<f32>`.
+pub fn Size.zero() -> Size<f32> {
+    Size { width: 0.0, height: 0.0 }
+}
+
+/// Empty `Size<Option<f32>>`.
+pub fn Size.none() -> Size<Option<f32>> {
+    Size { width: .None, height: .None }
+}
+
+/// Zero `Point<f32>`.
+pub fn Point.zero() -> Point<f32> {
+    Point { x: 0.0, y: 0.0 }
+}
+
+/// Empty `Point<Option<f32>>`.
+pub fn Point.none() -> Point<Option<f32>> {
+    Point { x: .None, y: .None }
+}
+
+/// Zero `Rect<f32>`.
+pub fn Rect.zero() -> Rect<f32> {
+    Rect { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 }
+}
+
+/// Empty `Rect<Option<f32>>`.
+pub fn Rect.none() -> Rect<Option<f32>> {
+    Rect { left: .None, right: .None, top: .None, bottom: .None }
+}
+
+/// `Line<bool>` with both `false`.
+pub fn Line.both_false() -> Line<bool> {
+    Line { start: false, end: false }
+}
+
+/// `Line<bool>` with both `true`.
+pub fn Line.both_true() -> Line<bool> {
+    Line { start: true, end: true }
+}
+
+/// `Line<Option<f32>>` with both `.None`.
+pub fn Line.none() -> Line<Option<f32>> {
+    Line { start: .None, end: .None }
+}
+
+// ---------------------------------------------------------------------------
+// Scalar and Option<f32> math helpers (CSS-compliant: min wins over max)
+// ---------------------------------------------------------------------------
+
+priv fn f32_min(lhs: f32, rhs: f32) -> f32 {
+    lhs.min(rhs)
+}
+
+priv fn f32_max(lhs: f32, rhs: f32) -> f32 {
+    lhs.max(rhs)
+}
+
+priv fn opt_maybe_min(lhs: Option<f32>, rhs: Option<f32>) -> Option<f32> {
+    match (lhs, rhs) {
+        (.Some(l), .Some(r)) => .Some(l.min(r)),
+        (.Some(l), .None) => .Some(l),
+        (.None, _) => .None,
+    }
+}
+
+priv fn opt_maybe_max(lhs: Option<f32>, rhs: Option<f32>) -> Option<f32> {
+    match (lhs, rhs) {
+        (.Some(l), .Some(r)) => .Some(l.max(r)),
+        (.Some(l), .None) => .Some(l),
+        (.None, _) => .None,
+    }
+}
+
+priv fn opt_maybe_clamp(val: Option<f32>, min_v: Option<f32>, max_v: Option<f32>) -> Option<f32> {
+    match (val, min_v, max_v) {
+        (.Some(b), .Some(mn), .Some(mx)) => .Some(b.min(mx).max(mn)),
+        (.Some(b), .None, .Some(mx)) => .Some(b.min(mx)),
+        (.Some(b), .Some(mn), .None) => .Some(b.max(mn)),
+        (.Some(b), .None, .None) => .Some(b),
+        (.None, _, _) => .None,
+    }
+}
+
+priv fn opt_maybe_add(lhs: Option<f32>, rhs: Option<f32>) -> Option<f32> {
+    match (lhs, rhs) {
+        (.Some(l), .Some(r)) => .Some(l + r),
+        (.Some(l), .None) => .Some(l),
+        (.None, _) => .None,
+    }
+}
+
+priv fn opt_maybe_sub(lhs: Option<f32>, rhs: Option<f32>) -> Option<f32> {
+    match (lhs, rhs) {
+        (.Some(l), .Some(r)) => .Some(l - r),
+        (.Some(l), .None) => .Some(l),
+        (.None, _) => .None,
+    }
+}
+
+priv fn opt_maybe_min_f32(lhs: Option<f32>, rhs: f32) -> Option<f32> {
+    match lhs {
+        .Some(l) => .Some(l.min(rhs)),
+        .None => .None,
+    }
+}
+
+priv fn opt_maybe_max_f32(lhs: Option<f32>, rhs: f32) -> Option<f32> {
+    match lhs {
+        .Some(l) => .Some(l.max(rhs)),
+        .None => .None,
+    }
+}
+
+priv fn opt_maybe_add_f32(lhs: Option<f32>, rhs: f32) -> Option<f32> {
+    match lhs {
+        .Some(l) => .Some(l + rhs),
+        .None => .None,
+    }
+}
+
+priv fn opt_maybe_sub_f32(lhs: Option<f32>, rhs: f32) -> Option<f32> {
+    match lhs {
+        .Some(l) => .Some(l - rhs),
+        .None => .None,
+    }
+}
+
+priv fn f32_maybe_min(lhs: f32, rhs: Option<f32>) -> f32 {
+    match rhs {
+        .Some(r) => lhs.min(r),
+        .None => lhs,
+    }
+}
+
+priv fn f32_maybe_max(lhs: f32, rhs: Option<f32>) -> f32 {
+    match rhs {
+        .Some(r) => lhs.max(r),
+        .None => lhs,
+    }
+}
+
+priv fn f32_maybe_clamp(val: f32, min_v: Option<f32>, max_v: Option<f32>) -> f32 {
+    match (min_v, max_v) {
+        (.Some(mn), .Some(mx)) => val.min(mx).max(mn),
+        (.None, .Some(mx)) => val.min(mx),
+        (.Some(mn), .None) => val.max(mn),
+        (.None, .None) => val,
+    }
+}
+
+priv fn f32_maybe_add(lhs: f32, rhs: Option<f32>) -> f32 {
+    match rhs {
+        .Some(r) => lhs + r,
+        .None => lhs,
+    }
+}
+
+priv fn f32_maybe_sub(lhs: f32, rhs: Option<f32>) -> f32 {
+    match rhs {
+        .Some(r) => lhs - r,
+        .None => lhs,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Size<f32> and Size<Option<f32>> helpers
+// ---------------------------------------------------------------------------
+
+priv fn size_f32_add(a: Size<f32>, b: Size<f32>) -> Size<f32> {
+    Size { width: a.width + b.width, height: a.height + b.height }
+}
+
+priv fn size_f32_sub(a: Size<f32>, b: Size<f32>) -> Size<f32> {
+    Size { width: a.width - b.width, height: a.height - b.height }
+}
+
+priv fn size_f32_max(a: Size<f32>, b: Size<f32>) -> Size<f32> {
+    Size { width: a.width.max(b.width), height: a.height.max(b.height) }
+}
+
+priv fn size_f32_min(a: Size<f32>, b: Size<f32>) -> Size<f32> {
+    Size { width: a.width.min(b.width), height: a.height.min(b.height) }
+}
+
+priv fn size_f32_maybe_min(a: Size<f32>, b: Size<Option<f32>>) -> Size<f32> {
+    Size {
+        width: f32_maybe_min(a.width, b.width),
+        height: f32_maybe_min(a.height, b.height),
+    }
+}
+
+priv fn size_f32_maybe_max(a: Size<f32>, b: Size<Option<f32>>) -> Size<f32> {
+    Size {
+        width: f32_maybe_max(a.width, b.width),
+        height: f32_maybe_max(a.height, b.height),
+    }
+}
+
+priv fn size_f32_maybe_clamp(a: Size<f32>, mn: Size<Option<f32>>, mx: Size<Option<f32>>) -> Size<f32> {
+    Size {
+        width: f32_maybe_clamp(a.width, mn.width, mx.width),
+        height: f32_maybe_clamp(a.height, mn.height, mx.height),
+    }
+}
+
+priv fn size_f32_get_abs(s: Size<f32>, axis: AbsoluteAxis) -> f32 {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_f32_get_abstract(s: Size<f32>, axis: AbstractAxis) -> f32 {
+    match axis {
+        .Inline => s.width,
+        .Block => s.height,
+    }
+}
+
+priv fn size_f32_set_abs(s: Size<f32>, axis: AbsoluteAxis, val: f32) -> Size<f32> {
+    match axis {
+        .Horizontal => Size { width: val, height: s.height },
+        .Vertical => Size { width: s.width, height: val },
+    }
+}
+
+priv fn size_f32_set_abstract(s: Size<f32>, axis: AbstractAxis, val: f32) -> Size<f32> {
+    match axis {
+        .Inline => Size { width: val, height: s.height },
+        .Block => Size { width: s.width, height: val },
+    }
+}
+
+priv fn size_opt_unwrap_or(a: Size<Option<f32>>, fallback: Size<f32>) -> Size<f32> {
+    Size {
+        width: a.width ?? fallback.width,
+        height: a.height ?? fallback.height,
+    }
+}
+
+priv fn size_opt_or(a: Size<Option<f32>>, b: Size<Option<f32>>) -> Size<Option<f32>> {
+    Size {
+        width: if a.width is .Some(_) { a.width } else { b.width },
+        height: if a.height is .Some(_) { a.height } else { b.height },
+    }
+}
+
+priv fn size_opt_maybe_min(a: Size<Option<f32>>, b: Size<Option<f32>>) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_min(a.width, b.width),
+        height: opt_maybe_min(a.height, b.height),
+    }
+}
+
+priv fn size_opt_maybe_max(a: Size<Option<f32>>, b: Size<Option<f32>>) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_max(a.width, b.width),
+        height: opt_maybe_max(a.height, b.height),
+    }
+}
+
+priv fn size_opt_maybe_max_f32(a: Size<Option<f32>>, b: Size<f32>) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_max_f32(a.width, b.width),
+        height: opt_maybe_max_f32(a.height, b.height),
+    }
+}
+
+priv fn size_opt_maybe_clamp(
+    a: Size<Option<f32>>,
+    mn: Size<Option<f32>>,
+    mx: Size<Option<f32>>,
+) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_clamp(a.width, mn.width, mx.width),
+        height: opt_maybe_clamp(a.height, mn.height, mx.height),
+    }
+}
+
+priv fn size_opt_maybe_add_f32(a: Size<Option<f32>>, b: Size<f32>) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_add_f32(a.width, b.width),
+        height: opt_maybe_add_f32(a.height, b.height),
+    }
+}
+
+priv fn size_opt_maybe_sub_f32(a: Size<Option<f32>>, b: Size<f32>) -> Size<Option<f32>> {
+    Size {
+        width: opt_maybe_sub_f32(a.width, b.width),
+        height: opt_maybe_sub_f32(a.height, b.height),
+    }
+}
+
+priv fn size_opt_apply_aspect_ratio(s: Size<Option<f32>>, aspect_ratio: Option<f32>) -> Size<Option<f32>> {
+    let .Some(ratio) = aspect_ratio else { return s }
+    match (s.width, s.height) {
+        (.Some(w), .None) => Size { width: .Some(w), height: .Some(w / ratio) },
+        (.None, .Some(h)) => Size { width: .Some(h * ratio), height: .Some(h) },
+        _ => s,
+    }
+}
+
+priv fn size_opt_both_definite(s: Size<Option<f32>>) -> bool {
+    s.width is .Some(_) && s.height is .Some(_)
+}
+
+priv fn size_opt_get_abs(s: Size<Option<f32>>, axis: AbsoluteAxis) -> Option<f32> {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_opt_get_abstract(s: Size<Option<f32>>, axis: AbstractAxis) -> Option<f32> {
+    match axis {
+        .Inline => s.width,
+        .Block => s.height,
+    }
+}
+
+priv fn size_opt_set_abstract(s: Size<Option<f32>>, axis: AbstractAxis, val: Option<f32>) -> Size<Option<f32>> {
+    match axis {
+        .Inline => Size { width: val, height: s.height },
+        .Block => Size { width: s.width, height: val },
+    }
+}
+
+priv fn size_bool_get_abs(s: Size<bool>, axis: AbsoluteAxis) -> bool {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_bool_set_abs(s: Size<bool>, axis: AbsoluteAxis, val: bool) -> Size<bool> {
+    match axis {
+        .Horizontal => Size { width: val, height: s.height },
+        .Vertical => Size { width: s.width, height: val },
+    }
+}
+
+priv fn size_bool_get_abstract(s: Size<bool>, axis: AbstractAxis) -> bool {
+    match axis {
+        .Inline => s.width,
+        .Block => s.height,
+    }
+}
+
+priv fn size_bool_set_abstract(s: Size<bool>, axis: AbstractAxis, val: bool) -> Size<bool> {
+    match axis {
+        .Inline => Size { width: val, height: s.height },
+        .Block => Size { width: s.width, height: val },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Rect<f32> and Rect<Option<f32>> helpers
+// ---------------------------------------------------------------------------
+
+priv fn rect_f32_add(a: Rect<f32>, b: Rect<f32>) -> Rect<f32> {
+    Rect {
+        left: a.left + b.left,
+        right: a.right + b.right,
+        top: a.top + b.top,
+        bottom: a.bottom + b.bottom,
+    }
+}
+
+priv fn rect_f32_horizontal_sum(r: Rect<f32>) -> f32 {
+    r.left + r.right
+}
+
+priv fn rect_f32_vertical_sum(r: Rect<f32>) -> f32 {
+    r.top + r.bottom
+}
+
+priv fn rect_f32_sum_axes(r: Rect<f32>) -> Size<f32> {
+    Size { width: r.left + r.right, height: r.top + r.bottom }
+}
+
+priv fn rect_f32_grid_axis_sum(r: Rect<f32>, axis: AbstractAxis) -> f32 {
+    match axis {
+        .Inline => r.left + r.right,
+        .Block => r.top + r.bottom,
+    }
+}
+
+priv fn rect_f32_line_for_abs(r: Rect<f32>, axis: AbsoluteAxis) -> Line<f32> {
+    match axis {
+        .Horizontal => Line { start: r.left, end: r.right },
+        .Vertical => Line { start: r.top, end: r.bottom },
+    }
+}
+
+priv fn rect_opt_unwrap_or_zero(r: Rect<Option<f32>>) -> Rect<f32> {
+    Rect {
+        left: r.left ?? 0.0,
+        right: r.right ?? 0.0,
+        top: r.top ?? 0.0,
+        bottom: r.bottom ?? 0.0,
+    }
+}
+
+priv fn rect_opt_line_for_abs(r: Rect<Option<f32>>, axis: AbsoluteAxis) -> Line<Option<f32>> {
+    match axis {
+        .Horizontal => Line { start: r.left, end: r.right },
+        .Vertical => Line { start: r.top, end: r.bottom },
+    }
+}
+
+priv fn point_f32_add(a: Point<f32>, b: Point<f32>) -> Point<f32> {
+    Point { x: a.x + b.x, y: a.y + b.y }
+}
+
+priv fn point_f32_get_abs(p: Point<f32>, axis: AbsoluteAxis) -> f32 {
+    match axis {
+        .Horizontal => p.x,
+        .Vertical => p.y,
+    }
+}
+
+priv fn point_f32_set_abs(p: Point<f32>, axis: AbsoluteAxis, val: f32) -> Point<f32> {
+    match axis {
+        .Horizontal => Point { x: val, y: p.y },
+        .Vertical => Point { x: p.x, y: val },
+    }
+}
+
+priv fn line_f32_sum(l: Line<f32>) -> f32 {
+    l.start + l.end
+}

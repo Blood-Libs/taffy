@@ -1,0 +1,400 @@
+/// Top-level layout dispatch, caching wrapper, root layout, and `TaffyTree.compute_layout*` entry points.
+namespace taffy
+
+/// Computes a child node's layout with per-node caching (`LayoutCache`) and OOF positioning pass.
+pub fn compute_child_layout(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput needs { LeafMeasure } {
+    compute_block_child_layout(mut tree, node_id, inputs, true)
+}
+
+/// Computes a child node's layout, propagating whether a Block child is a BFC root.
+priv fn compute_block_child_layout(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    inputs: LayoutInput,
+    is_bfc_root: bool,
+) -> LayoutOutput needs { LeafMeasure } {
+    if inputs.run_mode is .PerformHiddenLayout {
+        return compute_hidden_layout(mut tree, node_id)
+    }
+
+    if tree_cache_get(mut tree, node_id, inputs) is .Some(cached) {
+        return cached
+    }
+
+    let display = tree_node_display(tree, node_id)
+    let has_children = tree_child_count(tree, node_id) > 0
+
+    let output = match display {
+        .None => compute_hidden_layout(mut tree, node_id),
+        _ if !has_children => {
+            let style = tree_style_cloned(tree, node_id)
+            LeafMeasure.measure_leaf(inputs, node_id, style)
+        },
+        .Block | .FlowRoot => compute_block_layout(mut tree, node_id, inputs, is_bfc_root),
+        .Flex => compute_flexbox_layout(mut tree, node_id, inputs),
+        .Grid => compute_grid_layout(mut tree, node_id, inputs),
+    }
+
+    if inputs.run_mode is .PerformLayout {
+        compute_oof_layout(mut tree, node_id, mut output)
+    }
+
+    tree_cache_store(mut tree, node_id, inputs, output)
+    output
+}
+
+priv fn measure_child_size(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    known_dimensions: Size<Option<f32>>,
+    parent_size: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+    sizing_mode: SizingMode,
+    axis: AbsoluteAxis,
+    vertical_margins_are_collapsible: Line<bool>,
+) -> f32 needs { LeafMeasure } {
+    let out = compute_child_layout(
+        mut tree,
+        node_id,
+        LayoutInput {
+            run_mode: .ComputeSize,
+            sizing_mode,
+            axis: abs_axis_to_requested(axis),
+            known_dimensions,
+            known_dimensions_are_definite: Size { width: true, height: true },
+            parent_size,
+            available_space,
+            vertical_margins_are_collapsible,
+        },
+    )
+    size_f32_get_abs(out.size, axis)
+}
+
+priv fn measure_child_size_both(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    known_dimensions: Size<Option<f32>>,
+    parent_size: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+    sizing_mode: SizingMode,
+    vertical_margins_are_collapsible: Line<bool>,
+) -> Size<f32> needs { LeafMeasure } {
+    let out = compute_child_layout(
+        mut tree,
+        node_id,
+        LayoutInput {
+            run_mode: .ComputeSize,
+            sizing_mode,
+            axis: .Both,
+            known_dimensions,
+            known_dimensions_are_definite: Size { width: true, height: true },
+            parent_size,
+            available_space,
+            vertical_margins_are_collapsible,
+        },
+    )
+    out.size
+}
+
+priv fn perform_child_layout(
+    mut tree: TaffyTree,
+    node_id: NodeId,
+    known_dimensions: Size<Option<f32>>,
+    parent_size: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+    sizing_mode: SizingMode,
+    vertical_margins_are_collapsible: Line<bool>,
+) -> LayoutOutput needs { LeafMeasure } {
+    compute_child_layout(
+        mut tree,
+        node_id,
+        LayoutInput {
+            run_mode: .PerformLayout,
+            sizing_mode,
+            axis: .Both,
+            known_dimensions,
+            known_dimensions_are_definite: Size { width: true, height: true },
+            parent_size,
+            available_space,
+            vertical_margins_are_collapsible,
+        },
+    )
+}
+
+priv struct RootInFlowResult {
+    layout: Layout
+    candidates: Vec<OofCandidate>
+    was_cached: bool
+}
+
+priv fn compute_in_flow_root_layout(
+    mut tree: TaffyTree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>,
+) -> RootInFlowResult needs { LeafMeasure } {
+    let style = tree_style_cloned(tree, root)
+    let parent_size = size_avail_into_options(available_space)
+    let root_margin = rect_lpa_resolve_or_zero(style.margin, parent_size.width)
+    let root_available_space = Size {
+        width: avail_maybe_max(avail_maybe_sub(available_space.width, rect_f32_horizontal_sum(root_margin)), .Some(0.0)),
+        height: avail_maybe_max(avail_maybe_sub(available_space.height, rect_f32_vertical_sum(root_margin)), .Some(0.0)),
+    }
+
+    let known_dimensions = Size.none()
+    if style.display is .Block | .FlowRoot {
+        let aspect_ratio = style.aspect_ratio
+        let padding = rect_lp_resolve_or_zero(style.padding, parent_size.width)
+        let border = rect_lp_resolve_or_zero(style.border, parent_size.width)
+        let pb_size = rect_f32_sum_axes(rect_f32_add(padding, border))
+        let bs_adj = if style.box_sizing is .ContentBox { pb_size } else { Size.zero() }
+
+        let min_sz = size_opt_maybe_add_f32(
+            size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, parent_size), aspect_ratio),
+            bs_adj,
+        )
+        let max_sz = size_opt_maybe_add_f32(
+            size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.max_size, parent_size), aspect_ratio),
+            bs_adj,
+        )
+        let clamped_style = size_opt_maybe_clamp(
+            size_opt_maybe_add_f32(
+                size_opt_apply_aspect_ratio(size_dim_maybe_resolve(style.size, parent_size), aspect_ratio),
+                bs_adj,
+            ),
+            min_sz,
+            max_sz,
+        )
+        let min_max_def: Size<Option<f32>> = Size {
+            width: match (min_sz.width, max_sz.width) {
+                (.Some(mn), .Some(mx)) if mx <= mn => .Some(mn),
+                _ => .None,
+            },
+            height: match (min_sz.height, max_sz.height) {
+                (.Some(mn), .Some(mx)) if mx <= mn => .Some(mn),
+                _ => .None,
+            },
+        }
+        let avail_based = Size { width: root_available_space.width.into_option(), height: .None }
+        known_dimensions = size_opt_maybe_max_f32(
+            size_opt_or(size_opt_or(min_max_def, clamped_style), avail_based),
+            pb_size,
+        )
+    }
+
+    let inputs = LayoutInput {
+        run_mode: .PerformLayout,
+        sizing_mode: .InherentSize,
+        axis: .Both,
+        known_dimensions,
+        known_dimensions_are_definite: Size { width: true, height: true },
+        parent_size,
+        available_space: root_available_space,
+        vertical_margins_are_collapsible: Line.both_false(),
+    }
+    let was_cached = tree_cache_get(mut tree, root, inputs) is .Some(_)
+    let output = compute_child_layout(mut tree, root, inputs)
+
+    let padding = rect_lp_resolve_or_zero(style.padding, parent_size.width)
+    let border = rect_lp_resolve_or_zero(style.border, parent_size.width)
+    let margin = rect_lpa_resolve_or_zero(style.margin, parent_size.width)
+    let sb_size = Size {
+        width: if style.overflow.y is .Scroll { style.scrollbar_width } else { 0.0 },
+        height: if style.overflow.x is .Scroll { style.scrollbar_width } else { 0.0 },
+    }
+    let is_rtl = style.direction.is_rtl()
+
+    let loc_x = match (is_rtl, parent_size.width) {
+        (true, .Some(av_w)) => av_w - output.size.width - margin.right,
+        _ => margin.left,
+    }
+    let location = Point { x: loc_x, y: margin.top }
+
+    if style.position is .Relative {
+        let inset = rect_lpa_maybe_resolve_size(style.inset, parent_size)
+        let dx = if is_rtl {
+            match inset.right {
+                .Some(r) => -r,
+                .None => inset.left ?? 0.0,
+            }
+        } else {
+            match inset.left {
+                .Some(l) => l,
+                .None => match inset.right {
+                    .Some(r) => -r,
+                    .None => 0.0,
+                },
+            }
+        }
+        let dy = match inset.top {
+            .Some(t) => t,
+            .None => match inset.bottom {
+                .Some(b) => -b,
+                .None => 0.0,
+            },
+        }
+        location.x = location.x + dx
+        location.y = location.y + dy
+    }
+
+    let layout = Layout {
+        order: 0,
+        location,
+        size: output.size,
+        content_size: output.content_size,
+        scrollbar_size: sb_size,
+        border,
+        padding,
+        margin,
+    }
+    tree_set_unrounded_layout(mut tree, root, layout)
+
+    RootInFlowResult {
+        layout,
+        candidates: move output.oof_candidates,
+        was_cached,
+    }
+}
+
+/// Computes layout for `root` against `available_space` (including the final ICB OOF pass).
+pub fn compute_root_layout(
+    mut tree: TaffyTree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>,
+) needs { LeafMeasure } {
+    let style = tree_style_cloned(tree, root)
+    let position = style.position
+    let direction = style.direction
+    let icb_size = size_avail_into_options(available_space)
+
+    let oof_root_area: Option<Size<f32>> = match (position.is_out_of_flow(), icb_size.width, icb_size.height) {
+        (true, .Some(w), .Some(h)) => .Some(Size { width: w, height: h }),
+        _ => .None,
+    }
+
+    let layout = Layout.new()
+    let candidates: Vec<OofCandidate> = Vec.new()
+    let root_is_cached = false
+
+    match oof_root_area {
+        .Some(area_size) => {
+            let x_anchor = if direction.is_rtl() { area_size.width } else { 0.0 }
+            let x_edge: AxisStaticEdge = if direction.is_rtl() { .End } else { .Start }
+            let cand = OofCandidate {
+                node: root,
+                order: 0,
+                position,
+                static_position: Point {
+                    x: AxisStaticPosition.from_edge(x_anchor, x_edge),
+                    y: AxisStaticPosition.from_edge(0.0, .Start),
+                },
+            }
+            let res = layout_oof_box(
+                mut tree,
+                cand,
+                area_size,
+                Point.zero(),
+                direction,
+                Point { x: .Visible, y: .Visible },
+                .None,
+            )
+            layout = res.layout
+            candidates = move res.surfaced
+            root_is_cached = res.was_cached
+        },
+        .None => {
+            let res = compute_in_flow_root_layout(mut tree, root, available_space)
+            layout = res.layout
+            candidates = move res.candidates
+            root_is_cached = res.was_cached
+        },
+    }
+
+    if !candidates.is_empty() {
+        let overflow = style.overflow
+        let area_inset = rect_f32_add(
+            layout.border,
+            Rect { left: 0.0, right: layout.scrollbar_size.width, top: 0.0, bottom: layout.scrollbar_size.height },
+        )
+        let root_pb_size = size_f32_sub(layout.size, rect_f32_sum_axes(area_inset))
+        let (area_w, area_x) = match icb_size.width {
+            .Some(w) => ((w - layout.scrollbar_size.width).max(0.0), -layout.location.x),
+            .None => (root_pb_size.width, area_inset.left),
+        }
+        let (area_h, area_y) = match icb_size.height {
+            .Some(h) => ((h - layout.scrollbar_size.height).max(0.0), -layout.location.y),
+            .None => (root_pb_size.height, area_inset.top),
+        }
+        let hoisted: Vec<NodeId> = Vec.new()
+        let unclaimed: Vec<OofCandidate> = Vec.new()
+        perform_oof_layout(
+            mut tree,
+            root,
+            candidates.view_of(),
+            Size { width: area_w, height: area_h },
+            Point { x: area_x, y: area_y },
+            direction,
+            ContainingBlockClaims.all(),
+            overflow,
+            mut hoisted,
+            mut unclaimed,
+        )
+        if !root_is_cached {
+            for h in hoisted {
+                tree_push_hoisted_child(mut tree, root, h)
+            }
+        }
+    }
+}
+
+/// Computes layout for the tree rooted at `root` without custom leaf measurement (pure, zero `needs`).
+pub fn TaffyTree.compute_layout(
+    mut tree: TaffyTree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>,
+) fails { TaffyError } {
+    if !tree.nodes.contains(root.key) {
+        fail .InvalidNode(root.raw())
+    }
+    provide { LeafMeasure.None } {
+        compute_root_layout(mut tree, root, available_space)
+    }
+    if tree.use_rounding {
+        round_layout(mut tree, root)
+    }
+}
+
+/// Computes layout for the tree rooted at `root` using any caller-provided `MeasureFunc` layer.
+pub fn TaffyTree.compute_layout_with_measure(
+    mut tree: TaffyTree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>,
+) needs { MeasureFunc } fails { TaffyError } {
+    if !tree.nodes.contains(root.key) {
+        fail .InvalidNode(root.raw())
+    }
+    provide { LeafMeasure.FromMeasureFunc } {
+        compute_root_layout(mut tree, root, available_space)
+    }
+    if tree.use_rounding {
+        round_layout(mut tree, root)
+    }
+}
+
+/// Computes layout for the tree rooted at `root` using a lower-level `LeafMeasure` layer (supports custom baselines).
+pub fn TaffyTree.compute_layout_with_leaf(
+    mut tree: TaffyTree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>,
+) needs { LeafMeasure } fails { TaffyError } {
+    if !tree.nodes.contains(root.key) {
+        fail .InvalidNode(root.raw())
+    }
+    compute_root_layout(mut tree, root, available_space)
+    if tree.use_rounding {
+        round_layout(mut tree, root)
+    }
+}

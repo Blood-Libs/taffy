@@ -1,0 +1,1202 @@
+/// CSS Style types, dimensions, alignment, flexbox, block, and grid properties.
+namespace taffy
+
+// ---------------------------------------------------------------------------
+// AvailableSpace
+// ---------------------------------------------------------------------------
+
+/// The amount of space available to a node in a given axis.
+@derive(Copy, Eq, Show)
+pub enum AvailableSpace {
+    Definite(f32)
+    MinContent
+    MaxContent
+}
+
+/// `Size<AvailableSpace>` with both axes `MaxContent`.
+pub fn AvailableSpace.size_max_content() -> Size<AvailableSpace> {
+    Size { width: .MaxContent, height: .MaxContent }
+}
+
+/// `Size<AvailableSpace>` with both axes `MinContent`.
+pub fn AvailableSpace.size_min_content() -> Size<AvailableSpace> {
+    Size { width: .MinContent, height: .MinContent }
+}
+
+/// Returns true if the available space is `MinContent`.
+pub fn AvailableSpace.is_min_content(space: AvailableSpace) -> bool {
+    space is .MinContent
+}
+
+/// Returns true if the available space is `MaxContent`.
+pub fn AvailableSpace.is_max_content(space: AvailableSpace) -> bool {
+    space is .MaxContent
+}
+
+/// Returns true if the available space is `Definite`.
+pub fn AvailableSpace.is_definite(space: AvailableSpace) -> bool {
+    space is .Definite(_)
+}
+
+/// Unwraps the definite pixel value if present.
+pub fn AvailableSpace.into_option(space: AvailableSpace) -> Option<f32> {
+    match space {
+        .Definite(v) => .Some(v),
+        _ => .None,
+    }
+}
+
+/// Converts an `Option<f32>` into `AvailableSpace` (`Some` -> `Definite`, `None` -> `MaxContent`).
+pub fn AvailableSpace.from_option(opt: Option<f32>) -> AvailableSpace {
+    match opt {
+        .Some(v) => .Definite(v),
+        .None => .MaxContent,
+    }
+}
+
+/// Unwraps definite space or falls back to a default value.
+pub fn AvailableSpace.unwrap_or(space: AvailableSpace, fallback: f32) -> f32 {
+    match space {
+        .Definite(v) => v,
+        _ => fallback,
+    }
+}
+
+/// Replaces definite value with `min(val, rhs)`, or turns `MinContent`/`MaxContent` into `Definite(rhs)`.
+priv fn avail_maybe_min(space: AvailableSpace, rhs: Option<f32>) -> AvailableSpace {
+    match (space, rhs) {
+        (.Definite(v), .Some(r)) => .Definite(v.min(r)),
+        (.Definite(v), .None) => .Definite(v),
+        (.MinContent, .Some(r)) => .Definite(r),
+        (.MinContent, .None) => .MinContent,
+        (.MaxContent, .Some(r)) => .Definite(r),
+        (.MaxContent, .None) => .MaxContent,
+    }
+}
+
+priv fn avail_maybe_max(space: AvailableSpace, rhs: Option<f32>) -> AvailableSpace {
+    match (space, rhs) {
+        (.Definite(v), .Some(r)) => .Definite(v.max(r)),
+        (.Definite(v), .None) => .Definite(v),
+        (.MinContent, _) => .MinContent,
+        (.MaxContent, _) => .MaxContent,
+    }
+}
+
+priv fn avail_maybe_add(space: AvailableSpace, rhs: f32) -> AvailableSpace {
+    match space {
+        .Definite(v) => .Definite(v + rhs),
+        .MinContent => .MinContent,
+        .MaxContent => .MaxContent,
+    }
+}
+
+priv fn avail_maybe_sub(space: AvailableSpace, rhs: f32) -> AvailableSpace {
+    match space {
+        .Definite(v) => .Definite(v - rhs),
+        .MinContent => .MinContent,
+        .MaxContent => .MaxContent,
+    }
+}
+
+priv fn avail_maybe_sub_opt(space: AvailableSpace, rhs: Option<f32>) -> AvailableSpace {
+    match (space, rhs) {
+        (.Definite(v), .Some(r)) => .Definite(v - r),
+        _ => space,
+    }
+}
+
+priv fn avail_maybe_set(space: AvailableSpace, val: Option<f32>) -> AvailableSpace {
+    match val {
+        .Some(v) => .Definite(v),
+        .None => space,
+    }
+}
+
+priv fn avail_map_definite(space: AvailableSpace, val_fn: f32 -> f32) -> AvailableSpace {
+    match space {
+        .Definite(v) => .Definite(val_fn(v)),
+        .MinContent => .MinContent,
+        .MaxContent => .MaxContent,
+    }
+}
+
+priv fn size_avail_get_abs(s: Size<AvailableSpace>, axis: AbsoluteAxis) -> AvailableSpace {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_avail_get_abstract(s: Size<AvailableSpace>, axis: AbstractAxis) -> AvailableSpace {
+    match axis {
+        .Inline => s.width,
+        .Block => s.height,
+    }
+}
+
+priv fn size_avail_set_abstract(
+    s: Size<AvailableSpace>,
+    axis: AbstractAxis,
+    val: AvailableSpace,
+) -> Size<AvailableSpace> {
+    match axis {
+        .Inline => Size { width: val, height: s.height },
+        .Block => Size { width: s.width, height: val },
+    }
+}
+
+priv fn size_avail_into_options(s: Size<AvailableSpace>) -> Size<Option<f32>> {
+    Size {
+        width: s.width.into_option(),
+        height: s.height.into_option(),
+    }
+}
+
+priv fn size_avail_from_options(s: Size<Option<f32>>) -> Size<AvailableSpace> {
+    Size {
+        width: AvailableSpace.from_option(s.width),
+        height: AvailableSpace.from_option(s.height),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LengthPercentage, LengthPercentageAuto, Dimension
+// ---------------------------------------------------------------------------
+
+/// A CSS `<length-percentage>` value (absolute px or fractional percentage `0.0..=1.0`).
+@derive(Copy, Eq, Show)
+pub enum LengthPercentage {
+    Length(f32)
+    Percent(f32)
+}
+
+pub fn LengthPercentage.zero() -> LengthPercentage {
+    .Length(0.0)
+}
+
+pub fn LengthPercentage.length(v: f32) -> LengthPercentage {
+    .Length(v)
+}
+
+pub fn LengthPercentage.percent(v: f32) -> LengthPercentage {
+    .Percent(v)
+}
+
+pub fn LengthPercentage.maybe_resolve(lp: LengthPercentage, context: Option<f32>) -> Option<f32> {
+    match lp {
+        .Length(v) => .Some(v),
+        .Percent(p) => match context {
+            .Some(c) => .Some(c * p),
+            .None => .None,
+        },
+    }
+}
+
+pub fn LengthPercentage.resolve_or_zero(lp: LengthPercentage, context: Option<f32>) -> f32 {
+    match lp {
+        .Length(v) => v,
+        .Percent(p) => (context ?? 0.0) * p,
+    }
+}
+
+pub fn LengthPercentage.is_zero(lp: LengthPercentage) -> bool {
+    match lp {
+        .Length(v) => v == 0.0,
+        .Percent(p) => p == 0.0,
+    }
+}
+
+/// A CSS `<length-percentage> | auto` value (margins, insets, min/max sizes).
+@derive(Copy, Eq, Show)
+pub enum LengthPercentageAuto {
+    Length(f32)
+    Percent(f32)
+    Auto
+}
+
+pub fn LengthPercentageAuto.zero() -> LengthPercentageAuto {
+    .Length(0.0)
+}
+
+pub fn LengthPercentageAuto.auto() -> LengthPercentageAuto {
+    .Auto
+}
+
+pub fn LengthPercentageAuto.length(v: f32) -> LengthPercentageAuto {
+    .Length(v)
+}
+
+pub fn LengthPercentageAuto.percent(v: f32) -> LengthPercentageAuto {
+    .Percent(v)
+}
+
+pub fn LengthPercentageAuto.is_auto(lpa: LengthPercentageAuto) -> bool {
+    lpa is .Auto
+}
+
+pub fn LengthPercentageAuto.maybe_resolve(lpa: LengthPercentageAuto, context: Option<f32>) -> Option<f32> {
+    match lpa {
+        .Auto => .None,
+        .Length(v) => .Some(v),
+        .Percent(p) => match context {
+            .Some(c) => .Some(c * p),
+            .None => .None,
+        },
+    }
+}
+
+pub fn LengthPercentageAuto.resolve_or_zero(lpa: LengthPercentageAuto, context: Option<f32>) -> f32 {
+    match lpa {
+        .Auto => 0.0,
+        .Length(v) => v,
+        .Percent(p) => (context ?? 0.0) * p,
+    }
+}
+
+/// A CSS sizing dimension (`width`, `height`, `flex-basis`).
+@derive(Copy, Eq, Show)
+pub enum Dimension {
+    Length(f32)
+    Percent(f32)
+    Auto
+    MinContent
+    MaxContent
+    FitContent
+    FitContentPx(f32)
+    FitContentPercent(f32)
+    Stretch
+    Content
+}
+
+pub fn Dimension.zero() -> Dimension {
+    .Length(0.0)
+}
+
+pub fn Dimension.auto() -> Dimension {
+    .Auto
+}
+
+pub fn Dimension.length(v: f32) -> Dimension {
+    .Length(v)
+}
+
+pub fn Dimension.percent(v: f32) -> Dimension {
+    .Percent(v)
+}
+
+pub fn Dimension.is_auto(d: Dimension) -> bool {
+    d is .Auto
+}
+
+pub fn Dimension.is_content(d: Dimension) -> bool {
+    d is .Content
+}
+
+pub fn Dimension.is_stretch(d: Dimension) -> bool {
+    d is .Stretch
+}
+
+pub fn Dimension.fit_content() -> Dimension {
+    .FitContent
+}
+
+pub fn Dimension.min_content() -> Dimension {
+    .MinContent
+}
+
+pub fn Dimension.max_content() -> Dimension {
+    .MaxContent
+}
+
+pub fn Dimension.stretch() -> Dimension {
+    .Stretch
+}
+
+pub fn Dimension.content() -> Dimension {
+    .Content
+}
+
+pub fn Dimension.is_sizing_keyword(d: Dimension) -> bool {
+    d is .MinContent | .MaxContent | .FitContent | .FitContentPx(_) | .FitContentPercent(_) | .Stretch
+}
+
+pub fn Dimension.is_intrinsic_sizing_keyword(d: Dimension) -> bool {
+    d is .MinContent | .MaxContent | .FitContent | .FitContentPx(_) | .FitContentPercent(_)
+}
+
+pub fn Dimension.maybe_resolve(d: Dimension, context: Option<f32>) -> Option<f32> {
+    match d {
+        .Length(v) => .Some(v),
+        .Percent(p) => match context {
+            .Some(c) => .Some(c * p),
+            .None => .None,
+        },
+        _ => .None,
+    }
+}
+
+/// Converts a `Dimension` into `LengthPercentageAuto` (sizing keywords become `.Auto`).
+pub fn Dimension.to_lpa(d: Dimension) -> LengthPercentageAuto {
+    match d {
+        .Length(v) => .Length(v),
+        .Percent(p) => .Percent(p),
+        _ => .Auto,
+    }
+}
+
+// Rect / Size resolution helpers
+
+pub fn Rect.zero_lp() -> Rect<LengthPercentage> {
+    Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }
+}
+
+pub fn Rect.zero_lpa() -> Rect<LengthPercentageAuto> {
+    Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }
+}
+
+pub fn Rect.auto_lpa() -> Rect<LengthPercentageAuto> {
+    Rect { left: .Auto, right: .Auto, top: .Auto, bottom: .Auto }
+}
+
+pub fn Size.zero_lp() -> Size<LengthPercentage> {
+    Size { width: .Length(0.0), height: .Length(0.0) }
+}
+
+pub fn Size.auto_dim() -> Size<Dimension> {
+    Size { width: .Auto, height: .Auto }
+}
+
+pub fn Size.auto_lpa() -> Size<LengthPercentageAuto> {
+    Size { width: .Auto, height: .Auto }
+}
+
+priv fn rect_lp_resolve_or_zero(r: Rect<LengthPercentage>, context: Option<f32>) -> Rect<f32> {
+    Rect {
+        left: r.left.resolve_or_zero(context),
+        right: r.right.resolve_or_zero(context),
+        top: r.top.resolve_or_zero(context),
+        bottom: r.bottom.resolve_or_zero(context),
+    }
+}
+
+priv fn rect_lpa_resolve_or_zero(r: Rect<LengthPercentageAuto>, context: Option<f32>) -> Rect<f32> {
+    Rect {
+        left: r.left.resolve_or_zero(context),
+        right: r.right.resolve_or_zero(context),
+        top: r.top.resolve_or_zero(context),
+        bottom: r.bottom.resolve_or_zero(context),
+    }
+}
+
+priv fn rect_lpa_maybe_resolve_size(r: Rect<LengthPercentageAuto>, context: Size<Option<f32>>) -> Rect<Option<f32>> {
+    Rect {
+        left: r.left.maybe_resolve(context.width),
+        right: r.right.maybe_resolve(context.width),
+        top: r.top.maybe_resolve(context.height),
+        bottom: r.bottom.maybe_resolve(context.height),
+    }
+}
+
+priv fn rect_lpa_maybe_resolve_single(r: Rect<LengthPercentageAuto>, context: Option<f32>) -> Rect<Option<f32>> {
+    Rect {
+        left: r.left.maybe_resolve(context),
+        right: r.right.maybe_resolve(context),
+        top: r.top.maybe_resolve(context),
+        bottom: r.bottom.maybe_resolve(context),
+    }
+}
+
+priv fn size_dim_maybe_resolve(s: Size<Dimension>, context: Size<Option<f32>>) -> Size<Option<f32>> {
+    Size {
+        width: s.width.maybe_resolve(context.width),
+        height: s.height.maybe_resolve(context.height),
+    }
+}
+
+priv fn size_lpa_maybe_resolve(s: Size<LengthPercentageAuto>, context: Size<Option<f32>>) -> Size<Option<f32>> {
+    Size {
+        width: s.width.maybe_resolve(context.width),
+        height: s.height.maybe_resolve(context.height),
+    }
+}
+
+priv fn size_lp_resolve_or_zero(s: Size<LengthPercentage>, context: Size<Option<f32>>) -> Size<f32> {
+    Size {
+        width: s.width.resolve_or_zero(context.width),
+        height: s.height.resolve_or_zero(context.height),
+    }
+}
+
+priv fn size_dim_get_abs(s: Size<Dimension>, axis: AbsoluteAxis) -> Dimension {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_lpa_get_abs(s: Size<LengthPercentageAuto>, axis: AbsoluteAxis) -> LengthPercentageAuto {
+    match axis {
+        .Horizontal => s.width,
+        .Vertical => s.height,
+    }
+}
+
+priv fn size_lp_get_abstract(s: Size<LengthPercentage>, axis: AbstractAxis) -> LengthPercentage {
+    match axis {
+        .Inline => s.width,
+        .Block => s.height,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core layout enums (Display, BoxSizing, Position, Overflow, Contain, Direction)
+// ---------------------------------------------------------------------------
+
+/// CSS `display` property.
+@derive(Copy, Eq, Show)
+pub enum Display {
+    Block
+    FlowRoot
+    Flex
+    Grid
+    None
+}
+
+/// CSS `box-sizing` property.
+@derive(Copy, Eq, Show)
+pub enum BoxSizing {
+    BorderBox
+    ContentBox
+}
+
+/// CSS `position` property.
+@derive(Copy, Eq, Show)
+pub enum Position {
+    Static
+    Relative
+    Absolute
+    Fixed
+    Sticky
+}
+
+pub fn Position.is_out_of_flow(p: Position) -> bool {
+    p is .Absolute | .Fixed
+}
+
+/// Which OOF positioning schemes a container traps as a containing block.
+@derive(Copy, Eq, Show)
+pub struct ContainingBlockClaims {
+    pub abs: bool = false
+    pub fixed: bool = false
+}
+
+pub fn ContainingBlockClaims.none() -> ContainingBlockClaims {
+    ContainingBlockClaims { abs: false, fixed: false }
+}
+
+pub fn ContainingBlockClaims.abs_only() -> ContainingBlockClaims {
+    ContainingBlockClaims { abs: true, fixed: false }
+}
+
+pub fn ContainingBlockClaims.all() -> ContainingBlockClaims {
+    ContainingBlockClaims { abs: true, fixed: true }
+}
+
+pub fn ContainingBlockClaims.claims(c: ContainingBlockClaims, pos: Position) -> bool {
+    match pos {
+        .Absolute => c.abs,
+        .Fixed => c.fixed,
+        _ => false,
+    }
+}
+
+/// CSS `overflow-x` / `overflow-y` property.
+@derive(Copy, Eq, Show)
+pub enum Overflow {
+    Visible
+    Clip
+    Hidden
+    Scroll
+}
+
+pub fn Overflow.is_scroll_container(o: Overflow) -> bool {
+    o is .Hidden | .Scroll
+}
+
+pub fn Overflow.maybe_into_automatic_min_size(o: Overflow) -> Option<f32> {
+    if o.is_scroll_container() { .Some(0.0) } else { .None }
+}
+
+/// CSS `contain` flags.
+@derive(Copy, Eq, Show)
+pub struct Contain {
+    pub size: bool = false
+    pub inline_size: bool = false
+    pub layout: bool = false
+    pub paint: bool = false
+    pub style: bool = false
+}
+
+pub fn Contain.none() -> Contain {
+    Contain { size: false, inline_size: false, layout: false, paint: false, style: false }
+}
+
+pub fn Contain.establishes_formatting_context(c: Contain) -> bool {
+    c.layout || c.paint
+}
+
+pub fn Contain.establishes_fixed_cb(c: Contain) -> bool {
+    c.layout || c.paint
+}
+
+pub fn Contain.suppresses_baseline(c: Contain) -> bool {
+    c.layout
+}
+
+/// CSS `direction` property.
+@derive(Copy, Eq, Show)
+pub enum Direction {
+    Ltr
+    Rtl
+}
+
+pub fn Direction.is_rtl(d: Direction) -> bool {
+    d is .Rtl
+}
+
+/// CSS legacy `text-align` property (for block containers).
+@derive(Copy, Eq, Show)
+pub enum TextAlign {
+    Auto
+    LegacyLeft
+    LegacyRight
+    LegacyCenter
+}
+
+// ---------------------------------------------------------------------------
+// Flexbox enums
+// ---------------------------------------------------------------------------
+
+/// CSS `flex-direction` property.
+@derive(Copy, Eq, Show)
+pub enum FlexDirection {
+    Row
+    Column
+    RowReverse
+    ColumnReverse
+}
+
+pub fn FlexDirection.is_row(d: FlexDirection) -> bool {
+    d is .Row | .RowReverse
+}
+
+pub fn FlexDirection.is_column(d: FlexDirection) -> bool {
+    d is .Column | .ColumnReverse
+}
+
+pub fn FlexDirection.is_reverse(d: FlexDirection) -> bool {
+    d is .RowReverse | .ColumnReverse
+}
+
+pub fn FlexDirection.main_axis(d: FlexDirection) -> AbsoluteAxis {
+    match d {
+        .Row | .RowReverse => .Horizontal,
+        .Column | .ColumnReverse => .Vertical,
+    }
+}
+
+pub fn FlexDirection.cross_axis(d: FlexDirection) -> AbsoluteAxis {
+    match d {
+        .Row | .RowReverse => .Vertical,
+        .Column | .ColumnReverse => .Horizontal,
+    }
+}
+
+/// CSS `flex-wrap` property.
+@derive(Copy, Eq, Show)
+pub enum FlexWrap {
+    NoWrap
+    Wrap
+    WrapReverse
+}
+
+// ---------------------------------------------------------------------------
+// Alignment types (with CSS overflow safety: Default / Safe / Unsafe)
+// ---------------------------------------------------------------------------
+
+/// CSS Box Alignment overflow position modifier (`safe` / `unsafe` / default).
+@derive(Copy, Eq, Show)
+pub enum AlignmentSafety {
+    Default
+    Safe
+    Unsafe
+}
+
+/// Base keyword for `align-items`, `align-self`, `justify-items`, `justify-self`.
+@derive(Copy, Eq, Show)
+pub enum AlignItemsKeyword {
+    Normal
+    Start
+    End
+    FlexStart
+    FlexEnd
+    SelfStart
+    SelfEnd
+    Center
+    Baseline
+    LastBaseline
+    Stretch
+}
+
+/// CSS `align-items` / `align-self` / `justify-items` / `justify-self` value.
+@derive(Copy, Eq, Show)
+pub struct AlignItems {
+    pub keyword: AlignItemsKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn AlignItems.normal() -> AlignItems { AlignItems { keyword: .Normal, safety: .Default } }
+pub fn AlignItems.start() -> AlignItems { AlignItems { keyword: .Start, safety: .Default } }
+pub fn AlignItems.end() -> AlignItems { AlignItems { keyword: .End, safety: .Default } }
+pub fn AlignItems.flex_start() -> AlignItems { AlignItems { keyword: .FlexStart, safety: .Default } }
+pub fn AlignItems.flex_end() -> AlignItems { AlignItems { keyword: .FlexEnd, safety: .Default } }
+pub fn AlignItems.center() -> AlignItems { AlignItems { keyword: .Center, safety: .Default } }
+pub fn AlignItems.baseline() -> AlignItems { AlignItems { keyword: .Baseline, safety: .Default } }
+pub fn AlignItems.last_baseline() -> AlignItems { AlignItems { keyword: .LastBaseline, safety: .Default } }
+pub fn AlignItems.stretch() -> AlignItems { AlignItems { keyword: .Stretch, safety: .Default } }
+pub fn AlignItems.safe(a: AlignItems) -> AlignItems { AlignItems { keyword: a.keyword, safety: .Safe } }
+pub fn AlignItems.unsafe_align(a: AlignItems) -> AlignItems { AlignItems { keyword: a.keyword, safety: .Unsafe } }
+pub fn AlignItems.self_start() -> AlignItems { AlignItems { keyword: .SelfStart, safety: .Default } }
+pub fn AlignItems.self_end() -> AlignItems { AlignItems { keyword: .SelfEnd, safety: .Default } }
+
+/// Resolves `self-start`/`self-end` against `item_direction` vs `container_direction`.
+pub fn AlignItems.resolve_self_relative(
+    a: AlignItems,
+    item_direction: Direction,
+    container_direction: Direction,
+    is_inline_axis: bool,
+) -> AlignItems {
+    let opposite = is_inline_axis && (item_direction != container_direction)
+    let kw: AlignItemsKeyword = match a.keyword {
+        .SelfStart => if opposite { .End } else { .Start },
+        .SelfEnd => if opposite { .Start } else { .End },
+        other => other,
+    }
+    AlignItems { keyword: kw, safety: a.safety }
+}
+
+/// CSS `align-self` value.
+@derive(Copy, Eq, Show)
+pub struct AlignSelf {
+    pub keyword: AlignItemsKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn AlignSelf.normal() -> AlignSelf { AlignSelf { keyword: .Normal, safety: .Default } }
+pub fn AlignSelf.start() -> AlignSelf { AlignSelf { keyword: .Start, safety: .Default } }
+pub fn AlignSelf.end() -> AlignSelf { AlignSelf { keyword: .End, safety: .Default } }
+pub fn AlignSelf.flex_start() -> AlignSelf { AlignSelf { keyword: .FlexStart, safety: .Default } }
+pub fn AlignSelf.flex_end() -> AlignSelf { AlignSelf { keyword: .FlexEnd, safety: .Default } }
+pub fn AlignSelf.center() -> AlignSelf { AlignSelf { keyword: .Center, safety: .Default } }
+pub fn AlignSelf.baseline() -> AlignSelf { AlignSelf { keyword: .Baseline, safety: .Default } }
+pub fn AlignSelf.last_baseline() -> AlignSelf { AlignSelf { keyword: .LastBaseline, safety: .Default } }
+pub fn AlignSelf.stretch() -> AlignSelf { AlignSelf { keyword: .Stretch, safety: .Default } }
+pub fn AlignSelf.safe(a: AlignSelf) -> AlignSelf { AlignSelf { keyword: a.keyword, safety: .Safe } }
+pub fn AlignSelf.unsafe_align(a: AlignSelf) -> AlignSelf { AlignSelf { keyword: a.keyword, safety: .Unsafe } }
+pub fn AlignSelf.to_align_items(a: AlignSelf) -> AlignItems { AlignItems { keyword: a.keyword, safety: a.safety } }
+
+/// CSS `justify-items` value.
+@derive(Copy, Eq, Show)
+pub struct JustifyItems {
+    pub keyword: AlignItemsKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn JustifyItems.normal() -> JustifyItems { JustifyItems { keyword: .Normal, safety: .Default } }
+pub fn JustifyItems.start() -> JustifyItems { JustifyItems { keyword: .Start, safety: .Default } }
+pub fn JustifyItems.end() -> JustifyItems { JustifyItems { keyword: .End, safety: .Default } }
+pub fn JustifyItems.flex_start() -> JustifyItems { JustifyItems { keyword: .FlexStart, safety: .Default } }
+pub fn JustifyItems.flex_end() -> JustifyItems { JustifyItems { keyword: .FlexEnd, safety: .Default } }
+pub fn JustifyItems.center() -> JustifyItems { JustifyItems { keyword: .Center, safety: .Default } }
+pub fn JustifyItems.baseline() -> JustifyItems { JustifyItems { keyword: .Baseline, safety: .Default } }
+pub fn JustifyItems.last_baseline() -> JustifyItems { JustifyItems { keyword: .LastBaseline, safety: .Default } }
+pub fn JustifyItems.stretch() -> JustifyItems { JustifyItems { keyword: .Stretch, safety: .Default } }
+pub fn JustifyItems.safe(a: JustifyItems) -> JustifyItems { JustifyItems { keyword: a.keyword, safety: .Safe } }
+pub fn JustifyItems.unsafe_align(a: JustifyItems) -> JustifyItems { JustifyItems { keyword: a.keyword, safety: .Unsafe } }
+pub fn JustifyItems.to_align_items(a: JustifyItems) -> AlignItems { AlignItems { keyword: a.keyword, safety: a.safety } }
+
+/// CSS `justify-self` value.
+@derive(Copy, Eq, Show)
+pub struct JustifySelf {
+    pub keyword: AlignItemsKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn JustifySelf.normal() -> JustifySelf { JustifySelf { keyword: .Normal, safety: .Default } }
+pub fn JustifySelf.start() -> JustifySelf { JustifySelf { keyword: .Start, safety: .Default } }
+pub fn JustifySelf.end() -> JustifySelf { JustifySelf { keyword: .End, safety: .Default } }
+pub fn JustifySelf.flex_start() -> JustifySelf { JustifySelf { keyword: .FlexStart, safety: .Default } }
+pub fn JustifySelf.flex_end() -> JustifySelf { JustifySelf { keyword: .FlexEnd, safety: .Default } }
+pub fn JustifySelf.center() -> JustifySelf { JustifySelf { keyword: .Center, safety: .Default } }
+pub fn JustifySelf.baseline() -> JustifySelf { JustifySelf { keyword: .Baseline, safety: .Default } }
+pub fn JustifySelf.last_baseline() -> JustifySelf { JustifySelf { keyword: .LastBaseline, safety: .Default } }
+pub fn JustifySelf.stretch() -> JustifySelf { JustifySelf { keyword: .Stretch, safety: .Default } }
+pub fn JustifySelf.safe(a: JustifySelf) -> JustifySelf { JustifySelf { keyword: a.keyword, safety: .Safe } }
+pub fn JustifySelf.unsafe_align(a: JustifySelf) -> JustifySelf { JustifySelf { keyword: a.keyword, safety: .Unsafe } }
+pub fn JustifySelf.to_align_items(a: JustifySelf) -> AlignItems { AlignItems { keyword: a.keyword, safety: a.safety } }
+
+/// Base keyword for `align-content` and `justify-content`.
+@derive(Copy, Eq, Show)
+pub enum AlignContentKeyword {
+    Normal
+    Start
+    End
+    FlexStart
+    FlexEnd
+    Center
+    Stretch
+    SpaceBetween
+    SpaceEvenly
+    SpaceAround
+}
+
+/// CSS `align-content` / `justify-content` value.
+@derive(Copy, Eq, Show)
+pub struct AlignContent {
+    pub keyword: AlignContentKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn AlignContent.normal() -> AlignContent { AlignContent { keyword: .Normal, safety: .Default } }
+pub fn AlignContent.start() -> AlignContent { AlignContent { keyword: .Start, safety: .Default } }
+pub fn AlignContent.end() -> AlignContent { AlignContent { keyword: .End, safety: .Default } }
+pub fn AlignContent.flex_start() -> AlignContent { AlignContent { keyword: .FlexStart, safety: .Default } }
+pub fn AlignContent.flex_end() -> AlignContent { AlignContent { keyword: .FlexEnd, safety: .Default } }
+pub fn AlignContent.center() -> AlignContent { AlignContent { keyword: .Center, safety: .Default } }
+pub fn AlignContent.stretch() -> AlignContent { AlignContent { keyword: .Stretch, safety: .Default } }
+pub fn AlignContent.space_between() -> AlignContent { AlignContent { keyword: .SpaceBetween, safety: .Default } }
+pub fn AlignContent.space_evenly() -> AlignContent { AlignContent { keyword: .SpaceEvenly, safety: .Default } }
+pub fn AlignContent.space_around() -> AlignContent { AlignContent { keyword: .SpaceAround, safety: .Default } }
+pub fn AlignContent.safe(a: AlignContent) -> AlignContent { AlignContent { keyword: a.keyword, safety: .Safe } }
+pub fn AlignContent.unsafe_align(a: AlignContent) -> AlignContent { AlignContent { keyword: a.keyword, safety: .Unsafe } }
+
+/// CSS `justify-content` value.
+@derive(Copy, Eq, Show)
+pub struct JustifyContent {
+    pub keyword: AlignContentKeyword = .Normal
+    pub safety: AlignmentSafety = .Default
+}
+
+pub fn JustifyContent.normal() -> JustifyContent { JustifyContent { keyword: .Normal, safety: .Default } }
+pub fn JustifyContent.start() -> JustifyContent { JustifyContent { keyword: .Start, safety: .Default } }
+pub fn JustifyContent.end() -> JustifyContent { JustifyContent { keyword: .End, safety: .Default } }
+pub fn JustifyContent.flex_start() -> JustifyContent { JustifyContent { keyword: .FlexStart, safety: .Default } }
+pub fn JustifyContent.flex_end() -> JustifyContent { JustifyContent { keyword: .FlexEnd, safety: .Default } }
+pub fn JustifyContent.center() -> JustifyContent { JustifyContent { keyword: .Center, safety: .Default } }
+pub fn JustifyContent.stretch() -> JustifyContent { JustifyContent { keyword: .Stretch, safety: .Default } }
+pub fn JustifyContent.space_between() -> JustifyContent { JustifyContent { keyword: .SpaceBetween, safety: .Default } }
+pub fn JustifyContent.space_evenly() -> JustifyContent { JustifyContent { keyword: .SpaceEvenly, safety: .Default } }
+pub fn JustifyContent.space_around() -> JustifyContent { JustifyContent { keyword: .SpaceAround, safety: .Default } }
+pub fn JustifyContent.safe(a: JustifyContent) -> JustifyContent { JustifyContent { keyword: a.keyword, safety: .Safe } }
+pub fn JustifyContent.unsafe_align(a: JustifyContent) -> JustifyContent { JustifyContent { keyword: a.keyword, safety: .Unsafe } }
+pub fn JustifyContent.to_align_content(a: JustifyContent) -> AlignContent { AlignContent { keyword: a.keyword, safety: a.safety } }
+
+// ---------------------------------------------------------------------------
+// CSS Grid types
+// ---------------------------------------------------------------------------
+
+/// Minimum track sizing function for a CSS Grid track.
+@derive(Copy, Eq, Show)
+pub enum MinTrackSizingFunction {
+    Length(f32)
+    Percent(f32)
+    MinContent
+    MaxContent
+    Auto
+}
+
+pub fn MinTrackSizingFunction.is_intrinsic(f: MinTrackSizingFunction) -> bool {
+    f is .MinContent | .MaxContent | .Auto
+}
+
+pub fn MinTrackSizingFunction.is_min_or_max_content(f: MinTrackSizingFunction) -> bool {
+    f is .MinContent | .MaxContent
+}
+
+pub fn MinTrackSizingFunction.is_fixed(f: MinTrackSizingFunction) -> bool {
+    f is .Length(_) | .Percent(_)
+}
+
+pub fn MinTrackSizingFunction.definite_value(
+    f: MinTrackSizingFunction,
+    parent_size: Option<f32>,
+) -> Option<f32> {
+    match f {
+        .Length(v) => .Some(v),
+        .Percent(p) => match parent_size {
+            .Some(ps) => .Some(p * ps),
+            .None => .None,
+        },
+        _ => .None,
+    }
+}
+
+pub fn MinTrackSizingFunction.uses_percentage(f: MinTrackSizingFunction) -> bool {
+    f is .Percent(_)
+}
+
+pub fn MinTrackSizingFunction.resolved_percentage_size(
+    f: MinTrackSizingFunction,
+    parent_size: f32,
+) -> Option<f32> {
+    match f {
+        .Percent(p) => .Some(p * parent_size),
+        _ => .None,
+    }
+}
+
+/// Maximum track sizing function for a CSS Grid track.
+@derive(Copy, Eq, Show)
+pub enum MaxTrackSizingFunction {
+    Length(f32)
+    Percent(f32)
+    MinContent
+    MaxContent
+    FitContentPx(f32)
+    FitContentPercent(f32)
+    Auto
+    Fraction(f32)
+}
+
+pub fn MaxTrackSizingFunction.is_fixed(f: MaxTrackSizingFunction) -> bool {
+    f is .Length(_) | .Percent(_)
+}
+
+pub fn MaxTrackSizingFunction.is_flexible(f: MaxTrackSizingFunction) -> bool {
+    f is .Fraction(_)
+}
+
+pub fn MaxTrackSizingFunction.is_intrinsic(f: MaxTrackSizingFunction) -> bool {
+    f is .MinContent | .MaxContent | .FitContentPx(_) | .FitContentPercent(_) | .Auto
+}
+
+pub fn MaxTrackSizingFunction.is_max_content_alike(f: MaxTrackSizingFunction) -> bool {
+    f is .MaxContent | .FitContentPx(_) | .FitContentPercent(_) | .Auto
+}
+
+pub fn MaxTrackSizingFunction.is_fit_content(f: MaxTrackSizingFunction) -> bool {
+    f is .FitContentPx(_) | .FitContentPercent(_)
+}
+
+pub fn MaxTrackSizingFunction.is_max_or_fit_content(f: MaxTrackSizingFunction) -> bool {
+    f is .MaxContent | .FitContentPx(_) | .FitContentPercent(_)
+}
+
+pub fn MaxTrackSizingFunction.is_min_content_alike(f: MaxTrackSizingFunction) -> bool {
+    f is .MinContent | .Auto
+}
+
+pub fn MaxTrackSizingFunction.uses_percentage(f: MaxTrackSizingFunction) -> bool {
+    f is .Percent(_) | .FitContentPercent(_)
+}
+
+pub fn MaxTrackSizingFunction.definite_value(
+    f: MaxTrackSizingFunction,
+    parent_size: Option<f32>,
+) -> Option<f32> {
+    match f {
+        .Length(v) => .Some(v),
+        .Percent(p) => match parent_size {
+            .Some(ps) => .Some(p * ps),
+            .None => .None,
+        },
+        _ => .None,
+    }
+}
+
+pub fn MaxTrackSizingFunction.definite_limit(
+    f: MaxTrackSizingFunction,
+    parent_size: Option<f32>,
+) -> Option<f32> {
+    match f {
+        .FitContentPx(v) => .Some(v),
+        .FitContentPercent(p) => match parent_size {
+            .Some(ps) => .Some(p * ps),
+            .None => .None,
+        },
+        _ => f.definite_value(parent_size),
+    }
+}
+
+pub fn MaxTrackSizingFunction.resolved_percentage_size(
+    f: MaxTrackSizingFunction,
+    parent_size: f32,
+) -> Option<f32> {
+    match f {
+        .Percent(p) => .Some(p * parent_size),
+        _ => .None,
+    }
+}
+
+pub fn MaxTrackSizingFunction.has_affected_by_definite_size(f: MaxTrackSizingFunction) -> bool {
+    f is .Percent(_) | .FitContentPercent(_)
+}
+
+/// Complete track sizing function (`min` and `max` bounds) for a grid track.
+@derive(Copy, Eq, Show)
+pub struct TrackSizingFunction {
+    pub min: MinTrackSizingFunction = .Auto
+    pub max: MaxTrackSizingFunction = .Auto
+}
+
+pub fn TrackSizingFunction.auto() -> TrackSizingFunction {
+    TrackSizingFunction { min: .Auto, max: .Auto }
+}
+
+pub fn TrackSizingFunction.min_content() -> TrackSizingFunction {
+    TrackSizingFunction { min: .MinContent, max: .MinContent }
+}
+
+pub fn TrackSizingFunction.max_content() -> TrackSizingFunction {
+    TrackSizingFunction { min: .MaxContent, max: .MaxContent }
+}
+
+pub fn TrackSizingFunction.length(v: f32) -> TrackSizingFunction {
+    TrackSizingFunction { min: .Length(v), max: .Length(v) }
+}
+
+pub fn TrackSizingFunction.percent(p: f32) -> TrackSizingFunction {
+    TrackSizingFunction { min: .Percent(p), max: .Percent(p) }
+}
+
+pub fn TrackSizingFunction.fr(v: f32) -> TrackSizingFunction {
+    TrackSizingFunction { min: .Auto, max: .Fraction(v) }
+}
+
+pub fn TrackSizingFunction.minmax(
+    mn: MinTrackSizingFunction,
+    mx: MaxTrackSizingFunction,
+) -> TrackSizingFunction {
+    TrackSizingFunction { min: mn, max: mx }
+}
+
+pub fn TrackSizingFunction.fit_content_px(v: f32) -> TrackSizingFunction {
+    TrackSizingFunction { min: .Auto, max: .FitContentPx(v) }
+}
+
+pub fn TrackSizingFunction.fit_content_percent(p: f32) -> TrackSizingFunction {
+    TrackSizingFunction { min: .Auto, max: .FitContentPercent(p) }
+}
+
+pub fn TrackSizingFunction.has_fixed_component(t: TrackSizingFunction) -> bool {
+    t.min.is_fixed() || t.max.is_fixed()
+}
+
+/// Repetition count for CSS Grid `repeat(...)`.
+@derive(Copy, Eq, Show)
+pub enum RepetitionCount {
+    AutoFill
+    AutoFit
+    Count(u16)
+}
+
+/// An element in `grid-template-columns` or `grid-template-rows`.
+@derive(Eq, Show)
+pub enum GridTemplateComponent {
+    Single(TrackSizingFunction)
+    Repeat {
+        count: RepetitionCount
+        tracks: Vec<TrackSizingFunction>
+    }
+}
+
+pub fn GridTemplateComponent.is_auto_repetition(c: GridTemplateComponent) -> bool {
+    match c {
+        .Repeat { count, .. } => count is .AutoFill | .AutoFit,
+        .Single(_) => false,
+    }
+}
+
+pub fn GridTemplateComponent.single(t: TrackSizingFunction) -> GridTemplateComponent {
+    .Single(t)
+}
+
+pub fn GridTemplateComponent.repeat_count(
+    n: u16,
+    move tracks: Vec<TrackSizingFunction>,
+) -> GridTemplateComponent {
+    .Repeat { count: .Count(n), tracks: move tracks }
+}
+
+pub fn GridTemplateComponent.repeat_auto_fill(
+    move tracks: Vec<TrackSizingFunction>,
+) -> GridTemplateComponent {
+    .Repeat { count: .AutoFill, tracks: move tracks }
+}
+
+pub fn GridTemplateComponent.repeat_auto_fit(
+    move tracks: Vec<TrackSizingFunction>,
+) -> GridTemplateComponent {
+    .Repeat { count: .AutoFit, tracks: move tracks }
+}
+
+/// CSS `grid-auto-flow` property.
+@derive(Copy, Eq, Show)
+pub enum GridAutoFlow {
+    Row
+    Column
+    RowDense
+    ColumnDense
+}
+
+pub fn GridAutoFlow.is_dense(flow: GridAutoFlow) -> bool {
+    flow is .RowDense | .ColumnDense
+}
+
+pub fn GridAutoFlow.primary_axis(flow: GridAutoFlow) -> AbstractAxis {
+    match flow {
+        .Row | .RowDense => .Inline,
+        .Column | .ColumnDense => .Block,
+    }
+}
+
+/// CSS Grid line placement (`auto`, 1-based positive/negative line, or `span N`).
+@derive(Copy, Eq, Show)
+pub enum GridPlacement {
+    Auto
+    Line(i16)
+    Span(u16)
+}
+
+pub fn GridPlacement.is_definite(p: GridPlacement) -> bool {
+    p is .Line(_)
+}
+
+pub fn GridPlacement.line_auto() -> Line<GridPlacement> {
+    Line { start: .Auto, end: .Auto }
+}
+
+// ---------------------------------------------------------------------------
+// Style struct
+// ---------------------------------------------------------------------------
+
+/// Complete CSS layout style for a node in `TaffyTree`.
+pub struct Style {
+    pub display: Display = .Flex
+    pub direction: Direction = .Ltr
+    pub item_is_table: bool = false
+    pub item_is_replaced: bool = false
+    pub item_is_compressible_replaced: bool = false
+    pub box_sizing: BoxSizing = .BorderBox
+    pub overflow: Point<Overflow> = Point { x: .Visible, y: .Visible }
+    pub scrollbar_width: f32 = 0.0
+    pub contain: Contain = Contain { size: false, inline_size: false, layout: false, paint: false, style: false }
+    pub position: Position = .Static
+
+    pub size: Size<Dimension> = Size { width: .Auto, height: .Auto }
+    pub min_size: Size<LengthPercentageAuto> = Size { width: .Auto, height: .Auto }
+    pub max_size: Size<LengthPercentageAuto> = Size { width: .Auto, height: .Auto }
+    pub aspect_ratio: Option<f32> = .None
+
+    pub inset: Rect<LengthPercentageAuto> = Rect { left: .Auto, right: .Auto, top: .Auto, bottom: .Auto }
+    pub margin: Rect<LengthPercentageAuto> = Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }
+    pub padding: Rect<LengthPercentage> = Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }
+    pub border: Rect<LengthPercentage> = Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }
+
+    pub align_items: AlignItems = AlignItems { keyword: .Normal, safety: .Default }
+    pub align_self: Option<AlignSelf> = .None
+    pub justify_items: JustifyItems = JustifyItems { keyword: .Normal, safety: .Default }
+    pub justify_self: Option<JustifySelf> = .None
+    pub align_content: AlignContent = AlignContent { keyword: .Normal, safety: .Default }
+    pub justify_content: JustifyContent = JustifyContent { keyword: .Normal, safety: .Default }
+    pub gap: Size<LengthPercentage> = Size { width: .Length(0.0), height: .Length(0.0) }
+
+    pub text_align: TextAlign = .Auto
+
+    pub flex_direction: FlexDirection = .Row
+    pub flex_wrap: FlexWrap = .NoWrap
+    pub flex_basis: Dimension = .Auto
+    pub flex_grow: f32 = 0.0
+    pub flex_shrink: f32 = 1.0
+
+    pub grid_template_rows: Vec<GridTemplateComponent> = Vec.new()
+    pub grid_template_columns: Vec<GridTemplateComponent> = Vec.new()
+    pub grid_auto_rows: Vec<TrackSizingFunction> = Vec.new()
+    pub grid_auto_columns: Vec<TrackSizingFunction> = Vec.new()
+    pub grid_auto_flow: GridAutoFlow = .Row
+    pub grid_row: Line<GridPlacement> = Line { start: .Auto, end: .Auto }
+    pub grid_column: Line<GridPlacement> = Line { start: .Auto, end: .Auto }
+}
+
+/// Default `Style` (matches Taffy v0.17's `Style::DEFAULT`: `display: Flex`, `box-sizing: BorderBox`, `position: Static`).
+pub fn Style.default() -> Style {
+    Style {
+        display: .Flex,
+        direction: .Ltr,
+        item_is_table: false,
+        item_is_replaced: false,
+        item_is_compressible_replaced: false,
+        box_sizing: .BorderBox,
+        overflow: Point { x: .Visible, y: .Visible },
+        scrollbar_width: 0.0,
+        contain: Contain.none(),
+        position: .Static,
+        size: Size.auto_dim(),
+        min_size: Size.auto_lpa(),
+        max_size: Size.auto_lpa(),
+        aspect_ratio: .None,
+        inset: Rect.auto_lpa(),
+        margin: Rect.zero_lpa(),
+        padding: Rect.zero_lp(),
+        border: Rect.zero_lp(),
+        align_items: AlignItems.normal(),
+        align_self: .None,
+        justify_items: JustifyItems.normal(),
+        justify_self: .None,
+        align_content: AlignContent.normal(),
+        justify_content: JustifyContent.normal(),
+        gap: Size.zero_lp(),
+        text_align: .Auto,
+        flex_direction: .Row,
+        flex_wrap: .NoWrap,
+        flex_basis: .Auto,
+        flex_grow: 0.0,
+        flex_shrink: 1.0,
+        grid_template_rows: Vec.new(),
+        grid_template_columns: Vec.new(),
+        grid_auto_rows: Vec.new(),
+        grid_auto_columns: Vec.new(),
+        grid_auto_flow: .Row,
+        grid_row: GridPlacement.line_auto(),
+        grid_column: GridPlacement.line_auto(),
+    }
+}
+
+/// Returns which OOF positioning schemes this node traps as a containing block.
+pub fn Style.containing_block_claims(style: Style) -> ContainingBlockClaims {
+    if style.contain.establishes_fixed_cb() {
+        ContainingBlockClaims.all()
+    } else if style.position is .Relative | .Absolute | .Fixed | .Sticky {
+        ContainingBlockClaims.abs_only()
+    } else {
+        ContainingBlockClaims.none()
+    }
+}
+
+/// Whether this node's box establishes an independent formatting context.
+pub fn Style.establishes_formatting_context(style: Style) -> bool {
+    !(style.display is .Block)
+        || style.position.is_out_of_flow()
+        || style.overflow.x.is_scroll_container()
+        || style.overflow.y.is_scroll_container()
+        || style.contain.establishes_formatting_context()
+}
+
+/// Returns the grid placement along an abstract axis.
+pub fn Style.grid_placement(style: Style, axis: AbstractAxis) -> Line<GridPlacement> {
+    match axis {
+        .Inline => style.grid_column,
+        .Block => style.grid_row,
+    }
+}

@@ -1,0 +1,8 @@
+/// `taffy`: pure-Blood CSS layout engine (Flexbox, Grid, Block) ported from `DioxusLabs/taffy`.
+/// `caps: []`, zero `unsafe`, zero I/O, native and `wasm32-unknown-unknown` compatible.
+Package {
+    name: "taffy"
+    version: "0.1.0"
+    src: "."
+    caps: []
+}

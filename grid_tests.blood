@@ -1,0 +1,1484 @@
+/// Chrome/Taffy CSS Grid compliance fixtures
+/// Ported verbatim from upstream DioxusLabs/taffy Chrome-generated XML fixtures.
+namespace taffy
+
+test "grid_grid_basic__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_basic_implicit_tracks__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(35.0), height: .Length(35.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 40.0, 35.0, 35.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 40.0, 75.0)?
+}
+
+test "grid_grid_basic_with_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n10 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8, n9])?
+    tree.compute_layout(n10, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 120.0, 40.0, 0.0)?
+    assert_layout(tree, n10, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_basic_with_padding__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 40.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 120.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 40.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 120.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 40.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 120.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_percent_tracks_definite_underflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(60.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.percent(0.3)), GridTemplateComponent.single(TrackSizingFunction.percent(0.6))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.percent(0.1)), GridTemplateComponent.single(TrackSizingFunction.percent(0.2)), GridTemplateComponent.single(TrackSizingFunction.percent(0.3))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 12.0, 18.0)?
+    assert_layout(tree, n1, 12.0, 0.0, 24.0, 18.0)?
+    assert_layout(tree, n2, 36.0, 0.0, 36.0, 18.0)?
+    assert_layout(tree, n3, 0.0, 18.0, 12.0, 36.0)?
+    assert_layout(tree, n4, 12.0, 18.0, 24.0, 36.0)?
+    assert_layout(tree, n5, 36.0, 18.0, 36.0, 36.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 120.0, 60.0)?
+}
+
+test "grid_grid_percent_tracks_definite_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(60.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.percent(0.5)), GridTemplateComponent.single(TrackSizingFunction.percent(0.8))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.percent(0.4)), GridTemplateComponent.single(TrackSizingFunction.percent(0.4)), GridTemplateComponent.single(TrackSizingFunction.percent(0.4))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 48.0, 30.0)?
+    assert_layout(tree, n1, 48.0, 0.0, 48.0, 30.0)?
+    assert_layout(tree, n2, 96.0, 0.0, 48.0, 30.0)?
+    assert_layout(tree, n3, 0.0, 30.0, 48.0, 48.0)?
+    assert_layout(tree, n4, 48.0, 30.0, 48.0, 48.0)?
+    assert_layout(tree, n5, 96.0, 30.0, 48.0, 48.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 120.0, 60.0)?
+}
+
+test "grid_grid_percent_tracks_indefinite_only__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.percent(0.3)), GridTemplateComponent.single(TrackSizingFunction.percent(0.6))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.percent(0.1)), GridTemplateComponent.single(TrackSizingFunction.percent(0.2)), GridTemplateComponent.single(TrackSizingFunction.percent(0.3))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 0.0, 0.0)?
+}
+
+test "grid_grid_fr_fixed_size_no_content_proportions__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Auto }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(2.0)), GridTemplateComponent.single(TrackSizingFunction.fr(3.0))], ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 33.0, 40.0)?
+    assert_layout(tree, n1, 33.0, 0.0, 67.0, 40.0)?
+    assert_layout(tree, n2, 100.0, 0.0, 100.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 200.0, 40.0)?
+}
+
+test "grid_grid_fr_span_2_proportion__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(60.0), height: .Auto }, grid_column: Line { start: .Span(2u16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0)), GridTemplateComponent.single(TrackSizingFunction.fr(2.0))], ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 60.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 40.0, 20.0, 40.0)?
+    assert_layout(tree, n2, 20.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 60.0, 80.0)?
+}
+
+priv layer Ahem_grid_min_content_flex_single_item__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_min_content_flex_single_item__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, min_size: Size { width: .Length(10.0), height: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Span(2u16), end: .Auto }, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.min_content()), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    provide { Ahem_grid_min_content_flex_single_item__border_box_ltr(n4) } {
+        tree.compute_layout_with_leaf(n8, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n2, 50.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 40.0, 80.0, 10.0, 40.0)?
+    assert_layout(tree, n7, 50.0, 80.0, 30.0, 40.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 80.0, 120.0)?
+}
+
+priv layer Ahem_grid_max_content_single_item__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_max_content_single_item__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.max_content()), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    provide { Ahem_grid_max_content_single_item__border_box_ltr(n1) } {
+        tree.compute_layout_with_leaf(n9, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 120.0, 120.0)?
+}
+
+priv layer Ahem_grid_fit_content_percent_definite_argument__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_fit_content_percent_definite_argument__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Auto }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fit_content_percent(0.5))], ..Style.default() }, [n0])?
+    provide { Ahem_grid_fit_content_percent_definite_argument__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n1, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 60.0, 40.0)?
+}
+
+priv layer Ahem_grid_fit_content_percent_indefinite_argument__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH\u{200B}HH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_fit_content_percent_indefinite_argument__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fit_content_percent(0.5))], ..Style.default() }, [n0])?
+    provide { Ahem_grid_fit_content_percent_indefinite_argument__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n1, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 60.0, 40.0)?
+}
+
+test "grid_grid_auto_fill_fixed_size__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.repeat_auto_fill([TrackSizingFunction.length(40.0)])], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_auto_fill_with_empty_auto_track__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, justify_content: JustifyContent { keyword: .SpaceEvenly, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.repeat_auto_fill([TrackSizingFunction.length(40.0)])], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_auto_fit_with_empty_auto_track__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, justify_content: JustifyContent { keyword: .SpaceEvenly, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.repeat_auto_fit([TrackSizingFunction.length(40.0)])], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 13.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 67.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_auto_columns_fixed_width__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n10 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n11 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n12 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n13 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n14 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n15 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n16 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.auto())], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.auto())], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15])?
+    tree.compute_layout(n16, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 60.0, 40.0)?
+    assert_layout(tree, n2, 100.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 140.0, 0.0, 60.0, 40.0)?
+    assert_layout(tree, n4, 0.0, 40.0, 40.0, 60.0)?
+    assert_layout(tree, n5, 40.0, 40.0, 60.0, 60.0)?
+    assert_layout(tree, n6, 100.0, 40.0, 40.0, 60.0)?
+    assert_layout(tree, n7, 140.0, 40.0, 60.0, 60.0)?
+    assert_layout(tree, n8, 0.0, 100.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 40.0, 100.0, 60.0, 40.0)?
+    assert_layout(tree, n10, 100.0, 100.0, 40.0, 40.0)?
+    assert_layout(tree, n11, 140.0, 100.0, 60.0, 40.0)?
+    assert_layout(tree, n12, 0.0, 140.0, 40.0, 60.0)?
+    assert_layout(tree, n13, 40.0, 140.0, 60.0, 60.0)?
+    assert_layout(tree, n14, 100.0, 140.0, 40.0, 60.0)?
+    assert_layout(tree, n15, 140.0, 140.0, 60.0, 60.0)?
+    assert_layout(tree, n16, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_placement_auto_negative__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(-5i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n1, 20.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 40.0, 20.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_placement_definite_primary__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.percent(0.33)), GridTemplateComponent.single(TrackSizingFunction.percent(0.74))], ..Style.default() }, [n0, n1, n2, n3, n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 66.0, 67.0)?
+    assert_layout(tree, n1, 66.0, 0.0, 148.0, 67.0)?
+    assert_layout(tree, n2, 0.0, 67.0, 66.0, 66.0)?
+    assert_layout(tree, n3, 66.0, 67.0, 148.0, 66.0)?
+    assert_layout(tree, n4, 0.0, 133.0, 66.0, 67.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_placement_definite_in_secondary_axis_with_fully_definite_negative__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(2i16), end: .Auto }, grid_column: Line { start: .Line(-4i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 120.0, 120.0)?
+}
+
+priv layer Ahem_grid_span_2_min_content_auto_indefinite__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHH\u{200B}HHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_span_2_min_content_auto_indefinite__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(1i16), end: .Span(2u16) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.min_content()), GridTemplateComponent.single(TrackSizingFunction.auto())], ..Style.default() }, [n0, n1, n2])?
+    provide { Ahem_grid_span_2_min_content_auto_indefinite__border_box_ltr(n2) } {
+        tree.compute_layout_with_leaf(n3, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n1, 20.0, 0.0, 60.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 40.0, 80.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 80.0, 50.0)?
+}
+
+priv layer Ahem_grid_span_2_max_content_auto_indefinite__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHH\u{200B}HHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_span_2_max_content_auto_indefinite__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Span(2u16) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.max_content()), GridTemplateComponent.single(TrackSizingFunction.auto())], ..Style.default() }, [n0, n1, n2])?
+    provide { Ahem_grid_span_2_max_content_auto_indefinite__border_box_ltr(n2) } {
+        tree.compute_layout_with_leaf(n3, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 60.0, 40.0)?
+    assert_layout(tree, n1, 60.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 80.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 80.0, 40.0)?
+}
+
+priv layer Ahem_grid_span_6_all_non_flex_indefinite__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHHHHHH\u{200B}HHHHHHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_span_6_all_non_flex_indefinite__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(1i16), end: .Span(6u16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.min_content()), GridTemplateComponent.single(TrackSizingFunction.max_content()), GridTemplateComponent.single(TrackSizingFunction.fit_content_px(20.0)), GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.length(10.0)), GridTemplateComponent.single(TrackSizingFunction.percent(0.2))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6])?
+    provide { Ahem_grid_span_6_all_non_flex_indefinite__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n7, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 160.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 40.0, 10.0, 40.0)?
+    assert_layout(tree, n2, 10.0, 40.0, 89.0, 40.0)?
+    assert_layout(tree, n3, 99.0, 40.0, 10.0, 40.0)?
+    assert_layout(tree, n4, 109.0, 40.0, 9.0, 40.0)?
+    assert_layout(tree, n5, 118.0, 40.0, 10.0, 40.0)?
+    assert_layout(tree, n6, 128.0, 40.0, 32.0, 40.0)?
+    assert_layout(tree, n7, 0.0, 0.0, 160.0, 80.0)?
+}
+
+test "grid_grid_out_of_order_items__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(35.0), height: .Length(35.0) }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(10.0), height: .Length(10.0) }, grid_row: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_auto_flow: .RowDense, ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 80.0, 35.0, 35.0)?
+    assert_layout(tree, n3, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n6, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 0.0, 10.0, 10.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_gap__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, gap: Size { width: .Length(40.0), height: .Length(40.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 160.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 160.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 160.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_align_items_baseline_child__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(50.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n0, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 50.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 65.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_align_content_center__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, align_content: AlignContent { keyword: .Center, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 120.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 120.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 120.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_align_content_space_between__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, align_content: AlignContent { keyword: .SpaceBetween, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 160.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_align_content_space_around__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, align_content: AlignContent { keyword: .SpaceAround, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 13.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 13.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 13.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 147.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 147.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 147.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_align_content_space_evenly__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, align_content: AlignContent { keyword: .SpaceEvenly, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 20.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 20.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 20.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 140.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 140.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 140.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_justify_content_center__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, justify_content: JustifyContent { keyword: .Center, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 120.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 120.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 120.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_justify_content_space_between__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, justify_content: JustifyContent { keyword: .SpaceBetween, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 160.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 160.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 160.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_justify_content_space_around__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, justify_content: JustifyContent { keyword: .SpaceAround, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 13.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 147.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 13.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 147.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 13.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 147.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_justify_content_space_evenly__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Length(200.0) }, justify_content: JustifyContent { keyword: .SpaceEvenly, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 140.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 20.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 140.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 20.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 140.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 200.0, 200.0)?
+}
+
+test "grid_grid_margins_fixed_start__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, margin: Rect { left: .Length(4.0), right: .Length(2.0), top: .Length(1.0), bottom: .Length(3.0) }, align_self: .Some(AlignSelf { keyword: .Start, safety: .Default }), justify_self: .Some(JustifySelf { keyword: .Start, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 44.0, 11.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 80.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 120.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 40.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 120.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_margins_percent_start__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, margin: Rect { left: .Percent(0.2), right: .Percent(0.1), top: .Percent(0.05), bottom: .Percent(0.15) }, align_self: .Some(AlignSelf { keyword: .Start, safety: .Default }), justify_self: .Some(JustifySelf { keyword: .Start, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(20.0)), GridTemplateComponent.single(TrackSizingFunction.length(20.0)), GridTemplateComponent.single(TrackSizingFunction.length(20.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 4.0, 1.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 20.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n2, 40.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 20.0, 40.0)?
+    assert_layout(tree, n4, 20.0, 40.0, 20.0, 40.0)?
+    assert_layout(tree, n5, 40.0, 40.0, 20.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 60.0, 120.0)?
+}
+
+test "grid_grid_absolute_align_self_sized_all__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .Start, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Length(60.0) }, align_self: .Some(AlignSelf { keyword: .Start, safety: .Default }), ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .End, safety: .Default }), ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Length(60.0) }, align_self: .Some(AlignSelf { keyword: .End, safety: .Default }), ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .Center, safety: .Default }), ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Length(60.0) }, align_self: .Some(AlignSelf { keyword: .Center, safety: .Default }), ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .Stretch, safety: .Default }), ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Length(60.0) }, align_self: .Some(AlignSelf { keyword: .Stretch, safety: .Default }), ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    tree.compute_layout(n8, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 60.0, 60.0)?
+    assert_layout(tree, n2, 0.0, 100.0, 20.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 60.0, 60.0, 60.0)?
+    assert_layout(tree, n4, 0.0, 50.0, 20.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 30.0, 60.0, 60.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n7, 0.0, 0.0, 60.0, 60.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_absolute_column_start__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(4.0), right: .Length(3.0), top: .Length(1.0), bottom: .Length(2.0) }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 44.0, 1.0, 133.0, 157.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_absolute_column_end__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(4.0), right: .Length(3.0), top: .Length(1.0), bottom: .Length(2.0) }, grid_column: Line { start: .Auto, end: .Line(1i16) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 4.0, 1.0, 33.0, 157.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_absolute_row_start__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(4.0), right: .Length(3.0), top: .Length(1.0), bottom: .Length(2.0) }, grid_row: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 4.0, 11.0, 173.0, 147.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_absolute_container_left_overrides_right__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(10.0), height: .Auto }, inset: Rect { left: .Length(5.0), right: .Length(2.0), top: .Auto, bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 5.0, 0.0, 10.0, 0.0)?
+    assert_layout(tree, n1, 40.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 120.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 120.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_absolute_with_padding__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Auto, right: .Length(0.0), top: .Length(0.0), bottom: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(10.0), right: .Auto, top: .Auto, bottom: .Length(10.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 180.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n1, 10.0, 150.0, 0.0, 0.0)?
+    assert_layout(tree, n2, 40.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 80.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 120.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 40.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 80.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 120.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 40.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 180.0, 160.0)?
+}
+
+test "grid_grid_aspect_ratio_fill_child_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Auto }, aspect_ratio: .Some(2.0), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 25.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_aspect_ratio_fill_child_width__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(50.0) }, aspect_ratio: .Some(2.0), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 100.0, 50.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_basic__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_basic_with_padding__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, box_sizing: .ContentBox, position: .Absolute, padding: Rect { left: .Length(40.0), right: .Length(20.0), top: .Length(10.0), bottom: .Length(30.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 40.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 80.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 120.0, 10.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 40.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 80.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 120.0, 50.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 40.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 80.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 120.0, 90.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 180.0, 160.0)?
+}
+
+priv layer Ahem_grid_min_content_flex_single_item__content_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_min_content_flex_single_item__content_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, min_size: Size { width: .Length(10.0), height: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, grid_column: Line { start: .Span(2u16), end: .Auto }, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, box_sizing: .ContentBox, position: .Relative, ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, box_sizing: .ContentBox, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.min_content()), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    provide { Ahem_grid_min_content_flex_single_item__content_box_ltr(n4) } {
+        tree.compute_layout_with_leaf(n8, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 10.0, 40.0)?
+    assert_layout(tree, n2, 50.0, 0.0, 30.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 40.0, 80.0, 10.0, 40.0)?
+    assert_layout(tree, n7, 50.0, 80.0, 30.0, 40.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 80.0, 120.0)?
+}
+
+priv layer Ahem_grid_span_2_auto_auto_non_spanned_fr__border_box_rtl(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "XXXXXXXX\u{200B}XXXXXXXX")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_span_2_auto_auto_non_spanned_fr__border_box_rtl" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Span(2u16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(60.0), height: .Length(10.0) }, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(3i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Absolute, size: Size { width: .Length(100.0), height: .Auto }, grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1])?
+    provide { Ahem_grid_span_2_auto_auto_non_spanned_fr__border_box_rtl(n0) } {
+        tree.compute_layout_with_leaf(n2, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 20.0, 0.0, 80.0, 20.0)?
+    assert_layout(tree, n1, -40.0, 0.0, 60.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 20.0)?
+}
+
+priv layer Ahem_grid_align_items_baseline_text__border_box_ltr(t0: NodeId, t1: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "X")
+        } else if node_id == t1 {
+            compute_ahem_leaf(inputs, style, "X")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_align_items_baseline_text__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(25.0), bottom: .Length(0.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, padding: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(25.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(1i16), end: .Line(2i16) }, grid_column: Line { start: .Line(1i16), end: .Line(3i16) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(0.0), height: .Length(0.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.auto())], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(50.0)), GridTemplateComponent.single(TrackSizingFunction.length(50.0))], ..Style.default() }, [n0, n1, n2])?
+    provide { Ahem_grid_align_items_baseline_text__border_box_ltr(n0, n1) } {
+        tree.compute_layout_with_leaf(n3, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 35.0)?
+    assert_layout(tree, n1, 50.0, 25.0, 50.0, 35.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 60.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 0.0, 0.0)?
+}
+
+test "grid_grid_auto_columns__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_column: Line { start: .Line(-3i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_auto_columns: [TrackSizingFunction.length(10.0), TrackSizingFunction.length(20.0), TrackSizingFunction.length(30.0)], grid_auto_flow: .Column, ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    tree.compute_layout(n8, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 30.0, 100.0)?
+    assert_layout(tree, n1, 30.0, 0.0, 40.0, 100.0)?
+    assert_layout(tree, n2, 70.0, 0.0, 10.0, 100.0)?
+    assert_layout(tree, n3, 80.0, 0.0, 20.0, 100.0)?
+    assert_layout(tree, n4, 100.0, 0.0, 30.0, 100.0)?
+    assert_layout(tree, n5, 130.0, 0.0, 10.0, 100.0)?
+    assert_layout(tree, n6, 140.0, 0.0, 20.0, 100.0)?
+    assert_layout(tree, n7, 160.0, 0.0, 30.0, 100.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 190.0, 100.0)?
+}
+
+test "grid_grid_auto_rows__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(-4i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], grid_auto_rows: [TrackSizingFunction.length(10.0), TrackSizingFunction.length(20.0), TrackSizingFunction.length(30.0)], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    tree.compute_layout(n8, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 100.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 20.0, 100.0, 30.0)?
+    assert_layout(tree, n2, 0.0, 50.0, 100.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 90.0, 100.0, 10.0)?
+    assert_layout(tree, n4, 0.0, 100.0, 100.0, 20.0)?
+    assert_layout(tree, n5, 0.0, 120.0, 100.0, 30.0)?
+    assert_layout(tree, n6, 0.0, 150.0, 100.0, 10.0)?
+    assert_layout(tree, n7, 0.0, 160.0, 100.0, 20.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 100.0, 180.0)?
+}
+
+test "grid_grid_absolute_auto_fit_overlapping_gutters__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(2i16), end: .Line(4i16) }, grid_column: Line { start: .Line(2i16), end: .Line(4i16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(2i16), end: .Line(5i16) }, grid_column: Line { start: .Line(2i16), end: .Line(5i16) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(2i16), end: .Line(6i16) }, grid_column: Line { start: .Line(2i16), end: .Line(6i16) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(4i16), end: .Line(7i16) }, grid_column: Line { start: .Line(4i16), end: .Line(7i16) }, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(5i16), end: .Line(7i16) }, grid_column: Line { start: .Line(5i16), end: .Line(7i16) }, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, inset: Rect { left: .Length(0.0), right: .Length(0.0), top: .Length(0.0), bottom: .Length(0.0) }, grid_row: Line { start: .Line(4i16), end: .Line(5i16) }, grid_column: Line { start: .Line(4i16), end: .Line(5i16) }, ..Style.default() })
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(250.0), height: .Length(250.0) }, gap: Size { width: .Length(5.0), height: .Length(5.0) }, grid_template_rows: [GridTemplateComponent.repeat_auto_fit([TrackSizingFunction.length(30.0)]), GridTemplateComponent.single(TrackSizingFunction.length(50.0))], grid_template_columns: [GridTemplateComponent.repeat_auto_fit([TrackSizingFunction.length(30.0)]), GridTemplateComponent.single(TrackSizingFunction.length(50.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 65.0, 65.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 65.0, 65.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 65.0, 65.0)?
+    assert_layout(tree, n3, 70.0, 70.0, 50.0, 50.0)?
+    assert_layout(tree, n4, 70.0, 70.0, 50.0, 50.0)?
+    assert_layout(tree, n5, 70.0, 70.0, 0.0, 0.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 250.0, 250.0)?
+}
+
+test "grid_grid_absolute_collapsed_auto_fit_tracks_rtl__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, grid_row: Line { start: .Auto, end: .Line(1i16) }, grid_column: Line { start: .Auto, end: .Line(1i16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, grid_row: Line { start: .Line(-1i16), end: .Auto }, grid_column: Line { start: .Line(-1i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Rtl, position: .Relative, size: Size { width: .Length(530.0), height: .Length(330.0) }, padding: Rect { left: .Length(15.0), right: .Length(15.0), top: .Length(15.0), bottom: .Length(15.0) }, gap: Size { width: .Length(10.0), height: .Length(10.0) }, grid_template_rows: [GridTemplateComponent.repeat_auto_fit([TrackSizingFunction.length(100.0)])], grid_template_columns: [GridTemplateComponent.repeat_auto_fit([TrackSizingFunction.length(100.0)])], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 530.0, 0.0, 0.0, 0.0)?
+    assert_layout(tree, n1, 515.0, 15.0, 0.0, 0.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 530.0, 330.0)?
+}
+
+test "grid_grid_auto_fit_definite_percentage__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Percent(1.0), height: .Percent(1.0) }, padding: Rect { left: .Length(10.0), right: .Length(10.0), top: .Length(10.0), bottom: .Length(10.0) }, gap: Size { width: .Length(10.0), height: .Length(10.0) }, grid_template_columns: [GridTemplateComponent.repeat_auto_fill([TrackSizingFunction.minmax(.Length(150.0), .Fraction(1.0))])], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7])?
+    let n9 = tree.new_with_children(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(730.0), height: .Length(300.0) }, ..Style.default() }, [n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.0, 10.0, 170.0, 135.0)?
+    assert_layout(tree, n1, 190.0, 10.0, 170.0, 135.0)?
+    assert_layout(tree, n2, 370.0, 10.0, 170.0, 135.0)?
+    assert_layout(tree, n3, 550.0, 10.0, 170.0, 135.0)?
+    assert_layout(tree, n4, 10.0, 155.0, 170.0, 135.0)?
+    assert_layout(tree, n5, 190.0, 155.0, 170.0, 135.0)?
+    assert_layout(tree, n6, 370.0, 155.0, 170.0, 135.0)?
+    assert_layout(tree, n7, 550.0, 155.0, 170.0, 135.0)?
+    assert_layout(tree, n8, 0.0, 0.0, 730.0, 300.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 730.0, 300.0)?
+}
+
+priv layer Ahem_grid_fit_content_percent_definite_max_content__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_fit_content_percent_definite_max_content__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Auto }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fit_content_percent(0.5))], ..Style.default() }, [n0])?
+    provide { Ahem_grid_fit_content_percent_definite_max_content__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n1, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 60.0, 40.0)?
+}
+
+priv layer Ahem_grid_fit_content_percent_definite_min_content__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHH\u{200B}HH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_fit_content_percent_definite_min_content__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(60.0), height: .Auto }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fit_content_percent(0.5))], ..Style.default() }, [n0])?
+    provide { Ahem_grid_fit_content_percent_definite_min_content__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n1, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 60.0, 40.0)?
+}
+
+test "grid_grid_fit_content_height_column_flex_item_with_flex_1_children__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(10.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Block, direction: .Ltr, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, flex_grow: 1.0, flex_basis: .Percent(0.0), ..Style.default() }, [n0])?
+    let n2 = tree.new_leaf(Style { display: .Block, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(30.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Block, direction: .Ltr, overflow: Point { x: .Hidden, y: .Hidden }, scrollbar_width: 15.0, position: .Relative, flex_grow: 1.0, flex_basis: .Percent(0.0), ..Style.default() }, [n2])?
+    let n4 = tree.new_with_children(Style { display: .Flex, direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .FitContent }, gap: Size { width: .Length(8.0), height: .Length(8.0) }, flex_direction: .Column, ..Style.default() }, [n1, n3])?
+    let n5 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(230.0), height: .Auto }, ..Style.default() }, [n4])?
+    tree.compute_layout(n5, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 230.0, 10.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 230.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 230.0, 30.0)?
+    assert_layout(tree, n3, 0.0, 18.0, 230.0, 30.0)?
+    assert_layout(tree, n4, 0.0, 0.0, 230.0, 48.0)?
+    assert_layout(tree, n5, 0.0, 0.0, 230.0, 48.0)?
+}
+
+test "grid_grid_safe_align_content_center_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_content: AlignContent { keyword: .Center, safety: .Safe }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_safe_align_content_end_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_content: AlignContent { keyword: .End, safety: .Safe }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_safe_align_self_end_no_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(40.0) }, align_self: .Some(AlignSelf { keyword: .End, safety: .Safe }), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 60.0, 50.0, 40.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_safe_align_self_end_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(150.0) }, align_self: .Some(AlignSelf { keyword: .End, safety: .Safe }), ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(100.0))], ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 150.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_safe_justify_content_center_overflow__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n3 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n4 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n5 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n6 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n7 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n8 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, ..Style.default() })
+    let n9 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, justify_content: JustifyContent { keyword: .Center, safety: .Safe }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1, n2, n3, n4, n5, n6, n7, n8])?
+    tree.compute_layout(n9, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n1, 40.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n2, 80.0, 0.0, 40.0, 40.0)?
+    assert_layout(tree, n3, 0.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n4, 40.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n5, 80.0, 40.0, 40.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n7, 40.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n8, 80.0, 80.0, 40.0, 40.0)?
+    assert_layout(tree, n9, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_absolute_align_self_self_end__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .SelfEnd, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .SelfEnd, safety: .Default }), ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 100.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 100.0, 20.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_absolute_justify_self_self_start_child_rtl__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, justify_self: .Some(JustifySelf { keyword: .SelfStart, safety: .Default }), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, size: Size { width: .Length(20.0), height: .Length(20.0) }, justify_self: .Some(JustifySelf { keyword: .SelfStart, safety: .Default }), ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 100.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_align_self_self_start_self_end__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .SelfStart, safety: .Default }), grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, align_self: .Some(AlignSelf { keyword: .SelfEnd, safety: .Default }), grid_row: Line { start: .Line(2i16), end: .Auto }, grid_column: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 40.0, 60.0, 20.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_justify_items_self_end_child_rtl__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Rtl, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, grid_row: Line { start: .Line(2i16), end: .Auto }, grid_column: Line { start: .Line(2i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(120.0), height: .Length(120.0) }, justify_items: JustifyItems { keyword: .SelfEnd, safety: .Default }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0)), GridTemplateComponent.single(TrackSizingFunction.length(40.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 60.0, 40.0, 20.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 120.0, 120.0)?
+}
+
+test "grid_grid_align_items_baseline__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(50.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 50.0)?
+    assert_layout(tree, n1, 0.0, 65.0, 50.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_align_items_baseline_child_margin__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(50.0) }, margin: Rect { left: .Length(5.0), right: .Length(5.0), top: .Length(5.0), bottom: .Length(5.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(10.0) }, margin: Rect { left: .Length(5.0), right: .Length(5.0), top: .Length(5.0), bottom: .Length(5.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(20.0) }, ..Style.default() }, [n1])?
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Length(100.0) }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n0, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 5.0, 5.0, 50.0, 50.0)?
+    assert_layout(tree, n1, 5.0, 5.0, 50.0, 10.0)?
+    assert_layout(tree, n2, 0.0, 70.0, 50.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_align_items_baseline_child_multiline__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Length(60.0) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(25.0), height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(25.0), height: .Length(10.0) }, ..Style.default() })
+    let n3 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(25.0), height: .Length(20.0) }, ..Style.default() })
+    let n4 = tree.new_leaf(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(25.0), height: .Length(10.0) }, ..Style.default() })
+    let n5 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Length(50.0), height: .Auto }, flex_wrap: .Wrap, grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.auto()), GridTemplateComponent.single(TrackSizingFunction.auto())], ..Style.default() }, [n1, n2, n3, n4])?
+    let n6 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(100.0), height: .Auto }, align_items: AlignItems { keyword: .Baseline, safety: .Default }, ..Style.default() }, [n0, n5])?
+    tree.compute_layout(n6, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 50.0, 60.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 25.0, 20.0)?
+    assert_layout(tree, n2, 25.0, 0.0, 25.0, 10.0)?
+    assert_layout(tree, n3, 0.0, 20.0, 25.0, 20.0)?
+    assert_layout(tree, n4, 25.0, 20.0, 25.0, 10.0)?
+    assert_layout(tree, n5, 0.0, 60.0, 50.0, 40.0)?
+    assert_layout(tree, n6, 0.0, 0.0, 100.0, 100.0)?
+}
+
+test "grid_grid_flex_track_intrinsic_sizes_001_span1_0fr__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(100.0) }, grid_row: Line { start: .Line(1i16), end: .Span(1u16) }, grid_column: Line { start: .Line(1i16), end: .Span(1u16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, border: Rect { left: .Length(3.0), right: .Length(3.0), top: .Length(3.0), bottom: .Length(3.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(0.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(0.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 3.0, 3.0, 100.0, 100.0)?
+    assert_layout(tree, n1, 3.0, 3.0, 100.0, 100.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 50.0)?
+}
+
+test "grid_grid_flex_track_intrinsic_sizes_001_span1_1fr__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(100.0) }, grid_row: Line { start: .Line(1i16), end: .Span(1u16) }, grid_column: Line { start: .Line(1i16), end: .Span(1u16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, border: Rect { left: .Length(3.0), right: .Length(3.0), top: .Length(3.0), bottom: .Length(3.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.fr(1.0))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 3.0, 3.0, 100.0, 100.0)?
+    assert_layout(tree, n1, 3.0, 3.0, 100.0, 100.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 50.0)?
+}
+
+test "grid_grid_flex_track_intrinsic_sizes_001_span1_minmax_0_0point5fr__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(100.0), height: .Length(100.0) }, grid_row: Line { start: .Line(1i16), end: .Span(1u16) }, grid_column: Line { start: .Line(1i16), end: .Span(1u16) }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, grid_row: Line { start: .Line(1i16), end: .Auto }, grid_column: Line { start: .Line(1i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(50.0), height: .Length(50.0) }, border: Rect { left: .Length(3.0), right: .Length(3.0), top: .Length(3.0), bottom: .Length(3.0) }, grid_template_rows: [GridTemplateComponent.single(TrackSizingFunction.minmax(.Length(0.0), .Fraction(0.5)))], grid_template_columns: [GridTemplateComponent.single(TrackSizingFunction.minmax(.Length(0.0), .Fraction(0.5)))], ..Style.default() }, [n0, n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 3.0, 3.0, 100.0, 100.0)?
+    assert_layout(tree, n1, 3.0, 3.0, 22.0, 22.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 50.0, 50.0)?
+}
+
+test "grid_grid_aspect_ratio_absolute_aspect_ratio_overrides_height_of_full_inset__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Absolute, aspect_ratio: .Some(3.0), inset: Rect { left: .Percent(0.05), right: .Percent(0.05), top: .Percent(0.05), bottom: .Percent(0.05) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(400.0), height: .Length(300.0) }, ..Style.default() }, [n0])?
+    tree.compute_layout(n1, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 20.0, 15.0, 360.0, 120.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 400.0, 300.0)?
+}
+
+priv layer Ahem_grid_aspect_ratio_child_fill_content_height__border_box_ltr(t0: NodeId): LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        if node_id == t0 {
+            compute_ahem_leaf(inputs, style, "HHHH")
+        } else {
+            compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> { Size { width: known.width ?? 0.0, height: known.height ?? 0.0 } })
+        }
+    }
+}
+
+test "grid_grid_aspect_ratio_child_fill_content_height__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, aspect_ratio: .Some(0.5), ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Auto, height: .Length(20.0) }, ..Style.default() })
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, ..Style.default() }, [n0, n1])?
+    provide { Ahem_grid_aspect_ratio_child_fill_content_height__border_box_ltr(n0) } {
+        tree.compute_layout_with_leaf(n2, Size { width: .MaxContent, height: .MaxContent })?
+    }
+    assert_layout(tree, n0, 0.0, 0.0, 40.0, 80.0)?
+    assert_layout(tree, n1, 0.0, 80.0, 40.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 40.0, 100.0)?
+}
+
+test "grid_grid_percent_items_nested_moderate__border_box_ltr" {
+    let tree = TaffyTree.new()
+    tree.disable_rounding()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Percent(0.45), height: .Auto }, margin: Rect { left: .Percent(0.05), right: .Percent(0.05), top: .Percent(0.05), bottom: .Percent(0.05) }, padding: Rect { left: .Length(3.0), right: .Length(3.0), top: .Length(3.0), bottom: .Length(3.0) }, ..Style.default() })
+    let n1 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Relative, size: Size { width: .Percent(0.5), height: .Auto }, margin: Rect { left: .Length(5.0), right: .Length(5.0), top: .Length(5.0), bottom: .Length(5.0) }, padding: Rect { left: .Percent(0.03), right: .Percent(0.03), top: .Percent(0.03), bottom: .Percent(0.03) }, ..Style.default() }, [n0])?
+    let n2 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, size: Size { width: .Length(200.0), height: .Auto }, padding: Rect { left: .Length(3.0), right: .Length(3.0), top: .Length(3.0), bottom: .Length(3.0) }, ..Style.default() }, [n1])?
+    tree.compute_layout(n2, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 10.078125, 10.078125, 38.40625, 6.0)?
+    assert_layout(tree, n1, 8.0, 8.0, 97.0, 26.15625)?
+    assert_layout(tree, n2, 0.0, 0.0, 200.0, 42.15625)?
+}
+
+test "grid_grid_overlarge_auto_flow_column_dense_extreme_row__border_box_ltr" {
+    let tree = TaffyTree.new()
+    let n0 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, grid_row: Line { start: .Line(-30000i16), end: .Auto }, ..Style.default() })
+    let n1 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, grid_column: Line { start: .Line(5i16), end: .Auto }, ..Style.default() })
+    let n2 = tree.new_leaf(Style { direction: .Ltr, position: .Relative, size: Size { width: .Length(20.0), height: .Length(20.0) }, ..Style.default() })
+    let n3 = tree.new_with_children(Style { display: .Grid, direction: .Ltr, position: .Absolute, grid_auto_rows: [TrackSizingFunction.length(0.0)], grid_auto_columns: [TrackSizingFunction.length(0.0)], grid_auto_flow: .ColumnDense, ..Style.default() }, [n0, n1, n2])?
+    tree.compute_layout(n3, Size { width: .MaxContent, height: .MaxContent })?
+    assert_layout(tree, n0, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n1, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n2, 0.0, 0.0, 20.0, 20.0)?
+    assert_layout(tree, n3, 0.0, 0.0, 0.0, 0.0)?
+}

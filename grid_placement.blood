@@ -1,0 +1,555 @@
+/// CSS Grid explicit/implicit track resolution and auto-placement algorithm.
+namespace taffy
+
+@derive(Copy, Eq, Show)
+priv enum AutoRepeatStrategy {
+    MaxRepetitionsThatDoNotOverflow
+    MinRepetitionsThatDoOverflow
+}
+
+priv fn track_definite_value_for_repeat(tsf: TrackSizingFunction, parent_size: Option<f32>) -> f32 {
+    let max_sz = tsf.max.definite_value(parent_size)
+    let min_sz = tsf.min.definite_value(parent_size)
+    match max_sz {
+        .Some(mx) => f32_maybe_max(mx, min_sz),
+        .None => min_sz ?? 0.0,
+    }
+}
+
+/// Computes `(auto_repetition_count, explicit_track_count)` along `axis`.
+priv fn compute_explicit_grid_size_in_axis(
+    style: Style,
+    auto_fit_container_size: Option<f32>,
+    auto_fit_strategy: AutoRepeatStrategy,
+    axis: AbsoluteAxis,
+) -> (u16, u16) {
+    let template = match axis {
+        .Horizontal => style.grid_template_columns,
+        .Vertical => style.grid_template_rows,
+    }
+    if template.is_empty() {
+        return (0u16, 0u16)
+    }
+
+    for comp in template {
+        if comp is .Repeat { tracks, .. } {
+            if tracks.is_empty() {
+                return (0u16, 0u16)
+            }
+        }
+    }
+
+    let non_auto_tracks: u32 = 0u32
+    let auto_rep_count: u16 = 0u16
+    let all_have_fixed = true
+    for comp in template {
+        match comp {
+            .Single(tsf) => {
+                non_auto_tracks = non_auto_tracks + 1u32
+                if !tsf.has_fixed_component() {
+                    all_have_fixed = false
+                }
+            },
+            .Repeat { count, tracks } => {
+                for t in tracks {
+                    if !t.has_fixed_component() {
+                        all_have_fixed = false
+                    }
+                }
+                match count {
+                    .Count(c) => {
+                        let add = c.to_u32() * std.num.min(tracks.len(), 65535u64).to_u32()
+                        non_auto_tracks = std.num.min(non_auto_tracks + add, MAX_GRID_TRACKS.to_u32())
+                    },
+                    .AutoFit | .AutoFill => {
+                        auto_rep_count = auto_rep_count + 1u16
+                    },
+                }
+            },
+        }
+    }
+    let non_auto_clamped = std.num.min(non_auto_tracks, MAX_GRID_TRACKS.to_u32()).to_u16()
+
+    if auto_rep_count > 1u16 || (auto_rep_count == 1u16 && !all_have_fixed) {
+        return (0u16, 0u16)
+    }
+    if auto_rep_count == 0u16 {
+        return (0u16, non_auto_clamped)
+    }
+
+    let insertion_point: u32 = 0u32
+    let rep_tracks: Vec<TrackSizingFunction> = Vec.new()
+    for comp in template {
+        match comp {
+            .Single(_) => {
+                insertion_point = std.num.min(insertion_point + 1u32, MAX_GRID_TRACKS.to_u32())
+            },
+            .Repeat { count, tracks } => {
+                match count {
+                    .Count(c) => {
+                        let add = c.to_u32() * std.num.min(tracks.len(), 65535u64).to_u32()
+                        insertion_point = std.num.min(insertion_point + add, MAX_GRID_TRACKS.to_u32())
+                    },
+                    .AutoFit | .AutoFill => {
+                        rep_tracks = tracks.clone()
+                        break
+                    },
+                }
+            },
+        }
+    }
+    let rep_track_count = std.num.min(rep_tracks.len(), 65535u64).to_u16()
+    if rep_track_count == 0u16 {
+        return (0u16, 0u16)
+    }
+
+    let num_reps: u32 = match auto_fit_container_size {
+        .None => 1u32,
+        .Some(inner_sz) => {
+            let parent_sz: Option<f32> = .Some(inner_sz)
+            let non_rep_space: f32 = 0.0
+            for comp in template {
+                match comp {
+                    .Single(tsf) => {
+                        non_rep_space = non_rep_space + track_definite_value_for_repeat(tsf, parent_sz)
+                    },
+                    .Repeat { count, tracks } => {
+                        if count is .Count(c) {
+                            let s: f32 = 0.0
+                            for t in tracks {
+                                s = s + track_definite_value_for_repeat(t, parent_sz)
+                            }
+                            non_rep_space = non_rep_space + s * c.to_f32()
+                        }
+                    },
+                }
+            }
+            let gap_lp = match axis {
+                .Horizontal => style.gap.width,
+                .Vertical => style.gap.height,
+            }
+            let gap_size = gap_lp.resolve_or_zero(parent_sz)
+            let per_rep_track_space: f32 = 0.0
+            for t in rep_tracks {
+                per_rep_track_space = per_rep_track_space + track_definite_value_for_repeat(t, parent_sz)
+            }
+            let first_total_tracks = non_auto_clamped.to_u32() + rep_track_count.to_u32()
+            let first_gaps = if first_total_tracks > 1u32 { (first_total_tracks - 1u32).to_f32() * gap_size } else { 0.0 }
+            let first_rep_space = non_rep_space + per_rep_track_space + first_gaps
+            if first_rep_space > inner_sz {
+                1u32
+            } else {
+                let per_rep_space = per_rep_track_space + rep_track_count.to_f32() * gap_size
+                if per_rep_space <= 0.0 {
+                    MAX_GRID_TRACKS.to_u32()
+                } else {
+                    let fit = (inner_sz - first_rep_space) / per_rep_space
+                    let extra = match auto_fit_strategy {
+                        .MaxRepetitionsThatDoNotOverflow => fit.floor().max(0.0).min(MAX_GRID_TRACKS.to_f32()).to_u32(),
+                        .MinRepetitionsThatDoOverflow => fit.ceil().max(0.0).min(MAX_GRID_TRACKS.to_f32()).to_u32(),
+                    }
+                    extra + 1u32
+                }
+            }
+        },
+    }
+
+    let remaining = if MAX_GRID_TRACKS.to_u32() > insertion_point {
+        MAX_GRID_TRACKS.to_u32() - insertion_point
+    } else {
+        0u32
+    }
+    let clamped_reps: u16 = if remaining == 0u32 {
+        0u16
+    } else {
+        let rtc = rep_track_count.to_u32()
+        let max_reps = (remaining + rtc - 1u32) / rtc
+        let r = if num_reps < 1u32 { 1u32 } else if num_reps > max_reps { max_reps } else { num_reps }
+        r.to_u16()
+    }
+    let total_explicit = std.num.min(
+        non_auto_clamped.to_u32() + rep_track_count.to_u32() * clamped_reps.to_u32(),
+        MAX_GRID_TRACKS.to_u32(),
+    ).to_u16()
+    (clamped_reps, total_explicit)
+}
+
+/// Initializes interleaved `[gutter, track, gutter, ...]` vector for a grid axis.
+priv fn initialize_grid_tracks(
+    mut tracks: Vec<GridTrack>,
+    counts: TrackCounts,
+    style: Style,
+    axis: AbsoluteAxis,
+    auto_rep_count: u16,
+    occupancy: CellOccupancyMatrix,
+) {
+    let template = match axis {
+        .Horizontal => style.grid_template_columns,
+        .Vertical => style.grid_template_rows,
+    }
+    let auto_tracks = match axis {
+        .Horizontal => style.grid_auto_columns,
+        .Vertical => style.grid_auto_rows,
+    }
+    let gap = match axis {
+        .Horizontal => style.gap.width,
+        .Vertical => style.gap.height,
+    }
+
+    tracks.clear()
+    tracks.push(grid_track_gutter(gap))
+    let auto_len = auto_tracks.len()
+
+    // Negative implicit tracks
+    if counts.negative_implicit > 0u16 {
+        let n_neg = counts.negative_implicit.to_u64()
+        for k in 0..n_neg {
+            let tsf = if auto_len == 0 {
+                TrackSizingFunction.auto()
+            } else {
+                let offset = auto_len - (n_neg % auto_len)
+                auto_tracks[(offset + k) % auto_len]
+            }
+            tracks.push(grid_track_new(tsf.min, tsf.max))
+            tracks.push(grid_track_gutter(gap))
+        }
+    }
+
+    let current_idx = counts.negative_implicit.to_u64()
+    let explicit_limit = counts.negative_implicit.to_u64() + counts.explicit.to_u64()
+
+    // Explicit tracks
+    if counts.explicit > 0u16 && !template.is_empty() {
+        for comp in template {
+            match comp {
+                .Single(tsf) => {
+                    if current_idx < explicit_limit {
+                        tracks.push(grid_track_new(tsf.min, tsf.max))
+                        tracks.push(grid_track_gutter(gap))
+                        current_idx = current_idx + 1
+                    }
+                },
+                .Repeat { count, tracks: rep_tsfs } => {
+                    let rep_len = rep_tsfs.len()
+                    if rep_len == 0 {
+                        continue
+                    }
+                    match count {
+                        .Count(c) => {
+                            let desired = rep_len * c.to_u64()
+                            let avail = if explicit_limit > current_idx { explicit_limit - current_idx } else { 0 }
+                            let total = if desired < avail { desired } else { avail }
+                            for k in 0..total {
+                                let tsf = rep_tsfs[k % rep_len]
+                                tracks.push(grid_track_new(tsf.min, tsf.max))
+                                tracks.push(grid_track_gutter(gap))
+                                current_idx = current_idx + 1
+                            }
+                        },
+                        .AutoFit | .AutoFill => {
+                            let desired = rep_len * auto_rep_count.to_u64()
+                            let avail = if explicit_limit > current_idx { explicit_limit - current_idx } else { 0 }
+                            let total = if desired < avail { desired } else { avail }
+                            for k in 0..total {
+                                let tsf = rep_tsfs[k % rep_len]
+                                let tr = grid_track_new(tsf.min, tsf.max)
+                                let gt = grid_track_gutter(gap)
+                                let occupied = match axis {
+                                    .Horizontal => cell_matrix_column_is_occupied(occupancy, current_idx),
+                                    .Vertical => cell_matrix_row_is_occupied(occupancy, current_idx),
+                                }
+                                if count is .AutoFit && !occupied {
+                                    grid_track_collapse(mut tr)
+                                    grid_track_collapse(mut gt)
+                                }
+                                tracks.push(tr)
+                                tracks.push(gt)
+                                current_idx = current_idx + 1
+                            }
+                            let is_last = current_idx == track_counts_len(counts)
+                            if count is .AutoFit && is_last {
+                                let j = tracks.len()
+                                while j > 0 {
+                                    j = j - 1
+                                    if tracks[j].kind is .Track && !tracks[j].is_collapsed {
+                                        break
+                                    }
+                                    grid_track_collapse(mut tracks[j])
+                                }
+                            }
+                        },
+                    }
+                },
+            }
+        }
+    }
+
+    let extra_explicit = if explicit_limit > current_idx { explicit_limit - current_idx } else { 0 }
+    let pos_count = counts.positive_implicit.to_u64() + extra_explicit
+    for k in 0..pos_count {
+        let tsf = if auto_len == 0 {
+            TrackSizingFunction.auto()
+        } else {
+            auto_tracks[k % auto_len]
+        }
+        tracks.push(grid_track_new(tsf.min, tsf.max))
+        tracks.push(grid_track_gutter(gap))
+    }
+
+    if !tracks.is_empty() {
+        grid_track_collapse(mut tracks[0])
+        let last_idx = tracks.len() - 1
+        grid_track_collapse(mut tracks[last_idx])
+    }
+}
+
+/// Estimates initial `(column_counts, row_counts)` before auto-placement.
+priv fn compute_grid_size_estimate(
+    explicit_col_count: u16,
+    explicit_row_count: u16,
+    placements: [InBothAbsAxis<Line<OzPlacement>>],
+) -> (TrackCounts, TrackCounts) {
+    let col_min: i32 = 0
+    let col_max: i32 = explicit_col_count.to_i32()
+    let col_max_span: i32 = 1
+    let row_min: i32 = 0
+    let row_max: i32 = explicit_row_count.to_i32()
+    let row_max_span: i32 = 1
+
+    for p in placements {
+        if oz_line_is_definite(p.horizontal) {
+            let span = oz_line_resolve_definite(p.horizontal)
+            let s = std.num.clamp(span.start.v.to_i32(), MIN_OZ_LINE.to_i32(), MAX_OZ_LINE.to_i32() - 1)
+            let e = std.num.clamp(span.end.v.to_i32(), s + 1, MAX_OZ_LINE.to_i32())
+            if s < col_min { col_min = s }
+            if e > col_max { col_max = e }
+        } else {
+            let sp = oz_line_indefinite_span(p.horizontal).to_i32()
+            if sp > col_max_span { col_max_span = sp }
+        }
+
+        if oz_line_is_definite(p.vertical) {
+            let span = oz_line_resolve_definite(p.vertical)
+            let s = std.num.clamp(span.start.v.to_i32(), MIN_OZ_LINE.to_i32(), MAX_OZ_LINE.to_i32() - 1)
+            let e = std.num.clamp(span.end.v.to_i32(), s + 1, MAX_OZ_LINE.to_i32())
+            if s < row_min { row_min = s }
+            if e > row_max { row_max = e }
+        } else {
+            let sp = oz_line_indefinite_span(p.vertical).to_i32()
+            if sp > row_max_span { row_max_span = sp }
+        }
+    }
+
+    let col_neg = std.num.max(0 - col_min, 0).to_u16()
+    let col_pos_needed = std.num.max(col_max - explicit_col_count.to_i32(), 0)
+    let col_total = col_neg.to_i32() + explicit_col_count.to_i32() + col_pos_needed
+    let col_extra = std.num.max(col_max_span - col_total, 0)
+    let col_counts = TrackCounts {
+        negative_implicit: col_neg,
+        explicit: explicit_col_count,
+        positive_implicit: std.num.min(col_pos_needed + col_extra, MAX_GRID_TRACKS.to_i32()).to_u16(),
+    }
+
+    let row_neg = std.num.max(0 - row_min, 0).to_u16()
+    let row_pos_needed = std.num.max(row_max - explicit_row_count.to_i32(), 0)
+    let row_total = row_neg.to_i32() + explicit_row_count.to_i32() + row_pos_needed
+    let row_extra = std.num.max(row_max_span - row_total, 0)
+    let row_counts = TrackCounts {
+        negative_implicit: row_neg,
+        explicit: explicit_row_count,
+        positive_implicit: std.num.min(row_pos_needed + row_extra, MAX_GRID_TRACKS.to_i32()).to_u16(),
+    }
+
+    (col_counts, row_counts)
+}
+
+priv fn clamp_span_to_limited_grid(span: Line<OriginZeroLine>) -> Line<OriginZeroLine> {
+    let s = std.num.clamp(span.start.v.to_i32(), MIN_OZ_LINE.to_i32(), MAX_OZ_LINE.to_i32() - 1)
+    let e = std.num.clamp(span.end.v.to_i32(), s + 1, MAX_OZ_LINE.to_i32())
+    Line { start: oz_line(s.to_i16()), end: oz_line(e.to_i16()) }
+}
+
+priv fn resolve_indefinite_grid_span(pos: OriginZeroLine, span: u16) -> Line<OriginZeroLine> {
+    let p = pos.v.to_i32()
+    let sp = span.to_i32()
+    Line { start: oz_line(oz_clamp_i32(p)), end: oz_line(oz_clamp_i32(p + sp)) }
+}
+
+priv fn placement_for_axis(p: InBothAbsAxis<Line<OzPlacement>>, axis: AbsoluteAxis) -> Line<OzPlacement> {
+    match axis {
+        .Horizontal => p.horizontal,
+        .Vertical => p.vertical,
+    }
+}
+
+priv fn record_grid_placement(
+    mut matrix: CellOccupancyMatrix,
+    mut item: GridItem,
+    primary_axis: AbsoluteAxis,
+    primary_span: Line<OriginZeroLine>,
+    secondary_span: Line<OriginZeroLine>,
+    state: CellOccupancyState,
+) {
+    let p_clamped = clamp_span_to_limited_grid(primary_span)
+    let s_clamped = clamp_span_to_limited_grid(secondary_span)
+    cell_matrix_mark_area_as(mut matrix, primary_axis, p_clamped, s_clamped, state)
+    match primary_axis {
+        .Horizontal => {
+            item.column = p_clamped
+            item.row = s_clamped
+        },
+        .Vertical => {
+            item.column = s_clamped
+            item.row = p_clamped
+        },
+    }
+}
+
+/// CSS Grid §8.5 Item Placement Algorithm.
+priv fn place_grid_items(
+    mut matrix: CellOccupancyMatrix,
+    mut items: Vec<GridItem>,
+    placements: [InBothAbsAxis<Line<OzPlacement>>],
+    auto_flow: GridAutoFlow,
+) {
+    let primary_axis = auto_flow.primary_axis().to_abs()
+    let secondary_axis = primary_axis.other_axis()
+
+    // 1. Definitely placed items in both axes
+    for i in 0..items.len() {
+        let pl = placements[i]
+        if oz_line_is_definite(pl.horizontal) && oz_line_is_definite(pl.vertical) {
+            let p_span = oz_line_resolve_definite(placement_for_axis(pl, primary_axis))
+            let s_span = oz_line_resolve_definite(placement_for_axis(pl, secondary_axis))
+            record_grid_placement(mut matrix, mut items[i], primary_axis, p_span, s_span, .DefinitelyPlaced)
+        }
+    }
+
+    // 2. Definite secondary axis only
+    for i in 0..items.len() {
+        let pl = placements[i]
+        if !oz_line_is_definite(placement_for_axis(pl, secondary_axis))
+            || oz_line_is_definite(placement_for_axis(pl, primary_axis))
+        {
+            continue
+        }
+        let pri_start_line = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
+        let sec_span = oz_line_resolve_definite(placement_for_axis(pl, secondary_axis))
+        let pos = if auto_flow.is_dense() {
+            pri_start_line
+        } else {
+            cell_matrix_auto_placement_cursor(matrix, primary_axis, sec_span.start) ?? pri_start_line
+        }
+        let pri_span_len = oz_line_indefinite_span(placement_for_axis(pl, primary_axis))
+        let final_pri = Line { start: pos, end: pos }
+        while true {
+            let cand = resolve_indefinite_grid_span(pos, pri_span_len)
+            match cell_matrix_line_area_collision_jump(matrix, primary_axis, cand, sec_span) {
+                .None => {
+                    final_pri = cand
+                    break
+                },
+                .Some(next_pos) => { pos = next_pos },
+            }
+        }
+        record_grid_placement(mut matrix, mut items[i], primary_axis, final_pri, sec_span, .AutoPlaced)
+    }
+
+    // 4. Remaining items (definite primary only, or indefinite in both axes)
+    let pri_grid_start = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
+    let sec_grid_start = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, secondary_axis))
+    let cursor_pri = pri_grid_start
+    let cursor_sec = sec_grid_start
+
+    for i in 0..items.len() {
+        let pl = placements[i]
+        if oz_line_is_definite(placement_for_axis(pl, secondary_axis)) {
+            continue
+        }
+
+        let pri_style = placement_for_axis(pl, primary_axis)
+        let sec_style = placement_for_axis(pl, secondary_axis)
+        let sec_span_len = oz_line_indefinite_span(sec_style)
+        let cur_pri_start = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
+        let cur_pri_end = track_counts_implicit_end_line(cell_matrix_track_counts(matrix, primary_axis))
+        let cur_sec_start = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, secondary_axis))
+
+        let chosen_pri = Line { start: cur_pri_start, end: cur_pri_start }
+        let chosen_sec = Line { start: cur_sec_start, end: cur_sec_start }
+
+        if oz_line_is_definite(pri_style) {
+            let pri_span = oz_line_resolve_definite(pri_style)
+            let sec_idx = if auto_flow.is_dense() {
+                cur_sec_start
+            } else if pri_span.start.v < cursor_pri.v {
+                oz_add(cursor_sec, 1i16)
+            } else {
+                cursor_sec
+            }
+            while true {
+                let sec_span = resolve_indefinite_grid_span(sec_idx, sec_span_len)
+                match cell_matrix_line_area_collision_jump(matrix, secondary_axis, sec_span, pri_span) {
+                    .None => {
+                        chosen_pri = pri_span
+                        chosen_sec = sec_span
+                        break
+                    },
+                    .Some(next_sec) => { sec_idx = next_sec },
+                }
+            }
+        } else {
+            let pri_span_len = oz_line_indefinite_span(pri_style)
+            let spans_all = pri_span_len.to_u64() >= track_counts_len(cell_matrix_track_counts(matrix, primary_axis))
+            let p_idx = cursor_pri
+            let s_idx = cursor_sec
+            while true {
+                let pri_span = resolve_indefinite_grid_span(p_idx, pri_span_len)
+                let sec_span = resolve_indefinite_grid_span(s_idx, sec_span_len)
+                if pri_span.end.v > cur_pri_end.v {
+                    if p_idx.v == cur_pri_start.v {
+                        chosen_pri = pri_span
+                        chosen_sec = sec_span
+                        break
+                    }
+                    s_idx = oz_add(s_idx, 1i16)
+                    p_idx = cur_pri_start
+                    continue
+                }
+                if spans_all {
+                    match cell_matrix_occupied_track_jump(matrix, secondary_axis, sec_span) {
+                        .Some(next_s) => {
+                            s_idx = next_s
+                            p_idx = cur_pri_start
+                            continue
+                        },
+                        .None => {
+                            chosen_pri = pri_span
+                            chosen_sec = sec_span
+                            break
+                        },
+                    }
+                }
+                match cell_matrix_line_area_collision_jump(matrix, primary_axis, pri_span, sec_span) {
+                    .Some(next_p) => {
+                        p_idx = next_p
+                        continue
+                    },
+                    .None => {
+                        chosen_pri = pri_span
+                        chosen_sec = sec_span
+                        break
+                    },
+                }
+            }
+        }
+
+        record_grid_placement(mut matrix, mut items[i], primary_axis, chosen_pri, chosen_sec, .AutoPlaced)
+        if auto_flow.is_dense() {
+            cursor_pri = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, primary_axis))
+            cursor_sec = track_counts_implicit_start_line(cell_matrix_track_counts(matrix, secondary_axis))
+        } else {
+            cursor_pri = chosen_pri.end
+            cursor_sec = chosen_sec.start
+        }
+    }
+}

@@ -1,0 +1,740 @@
+/// SlotMap-backed `TaffyTree`, `NodeId`, `MeasureFunc`/`LeafMeasure` services, and `round_layout`.
+namespace taffy
+
+/// Opaque generation-checked handle to a node inside a `TaffyTree`.
+@derive(Copy, Eq, Hash, Show)
+pub struct NodeId {
+    priv key: std.SlotMap.Key<NodeData>
+}
+
+/// Raw 64-bit word identifying this node inside its `TaffyTree`.
+pub fn NodeId.raw(id: NodeId) -> u64 {
+    id.key.raw()
+}
+
+/// Reconstructs a `NodeId` from a word returned by `NodeId.raw`, or `.None` if invalid.
+pub fn NodeId.from_raw(raw: u64) -> Option<NodeId> {
+    match std.SlotMap.Key.from_raw<NodeData>(raw) {
+        .Some(key) => .Some(NodeId { key }),
+        .None => .None,
+    }
+}
+
+/// Error returned by `TaffyTree` operations.
+@derive(Copy, Eq, Show)
+pub enum TaffyError {
+    InvalidNode(u64)
+    ChildIndexOutOfBounds {
+        parent: u64
+        child_index: u64
+        child_count: u64
+    }
+}
+
+/// Pure service for dynamic leaf sizing (text, images, replaced elements).
+///
+/// Provide a custom `layer` with `compute_layout_with_measure` to avoid storing closures in the tree.
+pub service MeasureFunc {
+    fn measure(
+        node_id: NodeId,
+        known_dimensions: Size<Option<f32>>,
+        available_space: Size<AvailableSpace>,
+        style: Style,
+    ) -> Size<f32>
+}
+
+/// Default no-op `MeasureFunc` layer returning `Size.zero()`.
+pub layer MeasureFunc.None: MeasureFunc {
+    fn measure(
+        _node_id: NodeId,
+        _known_dimensions: Size<Option<f32>>,
+        _available_space: Size<AvailableSpace>,
+        _style: Style,
+    ) -> Size<f32> {
+        Size.zero()
+    }
+}
+
+/// Lower-level leaf layout service returning full `LayoutOutput` (including custom baselines).
+pub service LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput
+}
+
+/// Internal per-node storage inside `TaffyTree`'s `std.SlotMap`.
+pub struct NodeData {
+    pub style: Style
+    pub unrounded_layout: Layout
+    pub final_layout: Layout
+    pub has_new_layout: bool
+    pub cache: LayoutCache
+    pub children: Vec<NodeId>
+    pub parent: Option<NodeId>
+    pub hoisted_children: Vec<NodeId>
+    pub detailed_grid_info: Option<DetailedGridInfo>
+}
+
+priv fn node_data_new(move style: Style, move children: Vec<NodeId>) -> NodeData {
+    NodeData {
+        style: move style,
+        unrounded_layout: Layout.new(),
+        final_layout: Layout.new(),
+        has_new_layout: false,
+        cache: LayoutCache.new(),
+        children: move children,
+        parent: .None,
+        hoisted_children: Vec.new(),
+        detailed_grid_info: .None,
+    }
+}
+
+/// Arena-backed CSS layout tree using `std.SlotMap<NodeData>` (zero RC, generation-checked keys).
+pub struct TaffyTree {
+    priv nodes: std.SlotMap<NodeData>
+    priv use_rounding: bool
+}
+
+/// Creates a new empty `TaffyTree` with pixel rounding enabled.
+pub fn TaffyTree.new() -> TaffyTree {
+    TaffyTree {
+        nodes: std.SlotMap.new<NodeData>(),
+        use_rounding: true,
+    }
+}
+
+/// Creates a new `TaffyTree` with preallocated node capacity and pixel rounding enabled.
+pub fn TaffyTree.with_capacity(capacity: u64) -> TaffyTree {
+    TaffyTree {
+        nodes: std.SlotMap.with_capacity<NodeData>(capacity),
+        use_rounding: true,
+    }
+}
+
+/// Enables final integer pixel rounding (`round_layout`).
+pub fn TaffyTree.enable_rounding(mut tree: TaffyTree) {
+    tree.use_rounding = true
+}
+
+/// Disables final integer pixel rounding (exposes raw subpixel coordinates).
+pub fn TaffyTree.disable_rounding(mut tree: TaffyTree) {
+    tree.use_rounding = false
+}
+
+/// Returns whether pixel rounding is currently enabled.
+pub fn TaffyTree.rounding_enabled(tree: TaffyTree) -> bool {
+    tree.use_rounding
+}
+
+/// Number of live nodes currently stored in the tree.
+pub fn TaffyTree.total_node_count(tree: TaffyTree) -> u64 {
+    tree.nodes.len()
+}
+
+/// Clears all nodes from the tree; existing `NodeId` handles become stale.
+pub fn TaffyTree.clear(mut tree: TaffyTree) {
+    tree.nodes.clear()
+}
+
+/// Creates a new leaf node with the given style.
+pub fn TaffyTree.new_leaf(mut tree: TaffyTree, move style: Style) -> NodeId {
+    let key = tree.nodes.insert(node_data_new(move style, Vec.new()))
+    NodeId { key }
+}
+
+/// Creates a new node with the given style and initial children.
+pub fn TaffyTree.new_with_children(
+    mut tree: TaffyTree,
+    move style: Style,
+    children: [NodeId],
+) -> NodeId fails { TaffyError } {
+    for child in children {
+        if !tree.nodes.contains(child.key) {
+            fail .InvalidNode(child.raw())
+        }
+    }
+    let child_vec: Vec<NodeId> = Vec.with_capacity(children.len())
+    for child in children {
+        child_vec.push(child)
+    }
+    let key = tree.nodes.insert(node_data_new(move style, move child_vec))
+    let parent_id = NodeId { key }
+    for child in children {
+        try {
+            tree.nodes.update(child.key, |mut n: NodeData| -> () {
+                n.parent = .Some(parent_id)
+            })?
+        } catch {
+            std.NotFound {} => fail .InvalidNode(child.raw()),
+        }
+    }
+    parent_id
+}
+
+/// Appends a child to `parent` and marks `parent` dirty.
+pub fn TaffyTree.add_child(mut tree: TaffyTree, parent: NodeId, child: NodeId) fails { TaffyError } {
+    if !tree.nodes.contains(parent.key) {
+        fail .InvalidNode(parent.raw())
+    }
+    if !tree.nodes.contains(child.key) {
+        fail .InvalidNode(child.raw())
+    }
+    try {
+        tree.nodes.update(child.key, |mut n: NodeData| -> () {
+            n.parent = .Some(parent)
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(child.raw()),
+    }
+    try {
+        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+            n.children.push(child)
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(parent.raw()),
+    }
+    tree.mark_dirty(parent)?
+}
+
+/// Inserts a child into `parent` at `child_index` and marks `parent` dirty.
+pub fn TaffyTree.insert_child_at_index(
+    mut tree: TaffyTree,
+    parent: NodeId,
+    child_index: u64,
+    child: NodeId,
+) fails { TaffyError } {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
+        fail .InvalidNode(parent.raw())
+    }
+    if !tree.nodes.contains(child.key) {
+        fail .InvalidNode(child.raw())
+    }
+    let count = tree.nodes.values_view()[parent_at].children.len()
+    if child_index > count {
+        fail .ChildIndexOutOfBounds { parent: parent.raw(), child_index, child_count: count }
+    }
+    let updated: Vec<NodeId> = Vec.with_capacity(count + 1)
+    let i: u64 = 0
+    while i < count {
+        if i == child_index {
+            updated.push(child)
+        }
+        updated.push(tree.nodes.values_view()[parent_at].children[i])
+        i = i + 1
+    }
+    if child_index == count {
+        updated.push(child)
+    }
+    try {
+        tree.nodes.update(child.key, |mut n: NodeData| -> () {
+            n.parent = .Some(parent)
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(child.raw()),
+    }
+    try {
+        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+            n.children.clear()
+            for c in updated {
+                n.children.push(c)
+            }
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(parent.raw()),
+    }
+    tree.mark_dirty(parent)?
+}
+
+/// Replaces all children of `parent` and marks `parent` dirty.
+pub fn TaffyTree.set_children(
+    mut tree: TaffyTree,
+    parent: NodeId,
+    children: [NodeId],
+) fails { TaffyError } {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
+        fail .InvalidNode(parent.raw())
+    }
+    for child in children {
+        if !tree.nodes.contains(child.key) {
+            fail .InvalidNode(child.raw())
+        }
+    }
+    let old_children = tree.nodes.values_view()[parent_at].children.clone()
+    for old_child in old_children {
+        let _ = try {
+            tree.nodes.update(old_child.key, |mut n: NodeData| -> () {
+                n.parent = .None
+            })?
+            true
+        } catch {
+            std.NotFound {} => false,
+        }
+    }
+    let next_children: Vec<NodeId> = Vec.with_capacity(children.len())
+    for child in children {
+        try {
+            tree.nodes.update(child.key, |mut n: NodeData| -> () {
+                n.parent = .Some(parent)
+            })?
+        } catch {
+            std.NotFound {} => fail .InvalidNode(child.raw()),
+        }
+        next_children.push(child)
+    }
+    try {
+        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+            n.children.clear()
+            for c in next_children {
+                n.children.push(c)
+            }
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(parent.raw()),
+    }
+    tree.mark_dirty(parent)?
+}
+
+/// Removes `child` from `parent` and returns it.
+pub fn TaffyTree.remove_child(
+    mut tree: TaffyTree,
+    parent: NodeId,
+    child: NodeId,
+) -> NodeId fails { TaffyError } {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
+        fail .InvalidNode(parent.raw())
+    }
+    let count = tree.nodes.values_view()[parent_at].children.len()
+    let found: Option<u64> = .None
+    for i in 0..count {
+        if tree.nodes.values_view()[parent_at].children[i] == child {
+            found = .Some(i)
+            break
+        }
+    }
+    let .Some(index) = found else {
+        fail .InvalidNode(child.raw())
+    }
+    tree.remove_child_at_index(parent, index)?
+}
+
+/// Removes the child at `child_index` from `parent` and returns its `NodeId`.
+pub fn TaffyTree.remove_child_at_index(
+    mut tree: TaffyTree,
+    parent: NodeId,
+    child_index: u64,
+) -> NodeId fails { TaffyError } {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
+        fail .InvalidNode(parent.raw())
+    }
+    let count = tree.nodes.values_view()[parent_at].children.len()
+    if child_index >= count {
+        fail .ChildIndexOutOfBounds { parent: parent.raw(), child_index, child_count: count }
+    }
+    let removed = tree.nodes.values_view()[parent_at].children[child_index]
+    let next: Vec<NodeId> = Vec.with_capacity(count - 1)
+    for i in 0..count {
+        if i != child_index {
+            next.push(tree.nodes.values_view()[parent_at].children[i])
+        }
+    }
+    try {
+        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+            n.children.clear()
+            for c in next {
+                n.children.push(c)
+            }
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(parent.raw()),
+    }
+    let _ = try {
+        tree.nodes.update(removed.key, |mut n: NodeData| -> () {
+            n.parent = .None
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+    tree.mark_dirty(parent)?
+    removed
+}
+
+/// Replaces the child at `child_index` in `parent` with `new_child` and returns the previous child.
+pub fn TaffyTree.replace_child_at_index(
+    mut tree: TaffyTree,
+    parent: NodeId,
+    child_index: u64,
+    new_child: NodeId,
+) -> NodeId fails { TaffyError } {
+    let .Some(parent_at) = tree.nodes.index_of(parent.key) else {
+        fail .InvalidNode(parent.raw())
+    }
+    if !tree.nodes.contains(new_child.key) {
+        fail .InvalidNode(new_child.raw())
+    }
+    let count = tree.nodes.values_view()[parent_at].children.len()
+    if child_index >= count {
+        fail .ChildIndexOutOfBounds { parent: parent.raw(), child_index, child_count: count }
+    }
+    let old_child = tree.nodes.values_view()[parent_at].children[child_index]
+    try {
+        tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+            n.children[child_index] = new_child
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(parent.raw()),
+    }
+    try {
+        tree.nodes.update(new_child.key, |mut n: NodeData| -> () {
+            n.parent = .Some(parent)
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(new_child.raw()),
+    }
+    let _ = try {
+        tree.nodes.update(old_child.key, |mut n: NodeData| -> () {
+            n.parent = .None
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+    tree.mark_dirty(parent)?
+    old_child
+}
+
+/// Removes `node` from the tree, detaching it from its parent and clearing its children's parent link.
+pub fn TaffyTree.remove(mut tree: TaffyTree, node: NodeId) -> NodeId fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    let parent_opt = tree.nodes.values_view()[at].parent
+    let kids = tree.nodes.values_view()[at].children.clone()
+    if parent_opt is .Some(parent) {
+        if tree.nodes.index_of(parent.key) is .Some(parent_at) {
+            let pcount = tree.nodes.values_view()[parent_at].children.len()
+            let next: Vec<NodeId> = Vec.with_capacity(pcount)
+            for i in 0..pcount {
+                let c = tree.nodes.values_view()[parent_at].children[i]
+                if c != node {
+                    next.push(c)
+                }
+            }
+            let _ = try {
+                tree.nodes.update(parent.key, |mut n: NodeData| -> () {
+                    n.children.clear()
+                    for c in next {
+                        n.children.push(c)
+                    }
+                })?
+                true
+            } catch {
+                std.NotFound {} => false,
+            }
+            let _ = try {
+                tree.mark_dirty(parent)?
+                true
+            } catch {
+                TaffyError.InvalidNode(_) => false,
+                TaffyError.ChildIndexOutOfBounds { .. } => false,
+            }
+        }
+    }
+    for kid in kids {
+        let _ = try {
+            tree.nodes.update(kid.key, |mut n: NodeData| -> () {
+                n.parent = .None
+            })?
+            true
+        } catch {
+            std.NotFound {} => false,
+        }
+    }
+    let _ = tree.nodes.remove(node.key)
+    node
+}
+
+/// Returns a cloned vector of `node`'s child `NodeId`s.
+pub fn TaffyTree.children(tree: TaffyTree, node: NodeId) -> Vec<NodeId> fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].children.clone()
+}
+
+/// Returns the number of children of `node`.
+pub fn TaffyTree.child_count(tree: TaffyTree, node: NodeId) -> u64 fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].children.len()
+}
+
+/// Returns the parent of `node`, if any.
+pub fn TaffyTree.parent(tree: TaffyTree, node: NodeId) -> Option<NodeId> fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].parent
+}
+
+/// Returns a clone of `node`'s `Style`.
+pub fn TaffyTree.style(tree: TaffyTree, node: NodeId) -> Style fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].style.clone()
+}
+
+/// Updates `node`'s `Style` and marks `node` and its ancestors dirty.
+pub fn TaffyTree.set_style(mut tree: TaffyTree, node: NodeId, style: Style) fails { TaffyError } {
+    try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.style = style.clone()
+        })?
+    } catch {
+        std.NotFound {} => fail .InvalidNode(node.raw()),
+    }
+    tree.mark_dirty(node)?
+}
+
+/// Marks `node` and its ancestor chain dirty by clearing their layout caches.
+pub fn TaffyTree.mark_dirty(mut tree: TaffyTree, node: NodeId) fails { TaffyError } {
+    if !tree.nodes.contains(node.key) {
+        fail .InvalidNode(node.raw())
+    }
+    let current: Option<NodeId> = .Some(node)
+    while current is .Some(id) {
+        let cleared: ClearState = .AlreadyEmpty
+        let next_parent: Option<NodeId> = .None
+        try {
+            tree.nodes.update(id.key, |mut n: NodeData| -> () {
+                cleared = n.cache.clear()
+                next_parent = n.parent
+            })?
+        } catch {
+            std.NotFound {} => break,
+        }
+        match cleared {
+            .Cleared => { current = next_parent },
+            .AlreadyEmpty => break,
+        }
+    }
+}
+
+/// Returns true if `node`'s layout cache is empty (dirty / not yet computed).
+pub fn TaffyTree.dirty(tree: TaffyTree, node: NodeId) -> bool fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].cache.is_empty()
+}
+
+/// Returns the final computed `Layout` (rounded when rounding is enabled) for `node`.
+pub fn TaffyTree.layout(tree: TaffyTree, node: NodeId) -> Layout fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].final_layout.clone()
+}
+
+/// Returns the unrounded subpixel `Layout` for `node`.
+pub fn TaffyTree.unrounded_layout(tree: TaffyTree, node: NodeId) -> Layout fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].unrounded_layout.clone()
+}
+
+/// Returns detailed grid track info if `node` was laid out as a CSS Grid container.
+pub fn TaffyTree.detailed_grid_info(tree: TaffyTree, node: NodeId) -> Option<DetailedGridInfo> fails { TaffyError } {
+    let .Some(at) = tree.nodes.index_of(node.key) else {
+        fail .InvalidNode(node.raw())
+    }
+    tree.nodes.values_view()[at].detailed_grid_info.clone()
+}
+
+// ---------------------------------------------------------------------------
+// Internal unchecked tree accessors (used by layout algorithms on valid nodes)
+// ---------------------------------------------------------------------------
+
+priv fn tree_child_count(tree: TaffyTree, node: NodeId) -> u64 {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return 0 }
+    tree.nodes.values_view()[at].children.len()
+}
+
+priv fn tree_child_id(tree: TaffyTree, node: NodeId, index: u64) -> NodeId {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return node }
+    tree.nodes.values_view()[at].children[index]
+}
+
+priv fn tree_children_cloned(tree: TaffyTree, node: NodeId) -> Vec<NodeId> {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return Vec.new() }
+    tree.nodes.values_view()[at].children.clone()
+}
+
+priv fn tree_style_cloned(tree: TaffyTree, node: NodeId) -> Style {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return Style.default() }
+    tree.nodes.values_view()[at].style.clone()
+}
+
+priv fn tree_node_display(tree: TaffyTree, node: NodeId) -> Display {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return .Block }
+    tree.nodes.values_view()[at].style.display
+}
+
+priv fn tree_node_position(tree: TaffyTree, node: NodeId) -> Position {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return .Relative }
+    tree.nodes.values_view()[at].style.position
+}
+
+priv fn tree_set_unrounded_layout(mut tree: TaffyTree, node: NodeId, layout: Layout) {
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.unrounded_layout = layout.clone()
+            n.final_layout = layout.clone()
+            n.has_new_layout = true
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+priv fn tree_get_unrounded_layout(tree: TaffyTree, node: NodeId) -> Layout {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return Layout.new() }
+    tree.nodes.values_view()[at].unrounded_layout.clone()
+}
+
+priv fn tree_set_final_layout(mut tree: TaffyTree, node: NodeId, layout: Layout) {
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.final_layout = layout.clone()
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+priv fn tree_clear_hoisted_children(mut tree: TaffyTree, node: NodeId) {
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.hoisted_children.clear()
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+priv fn tree_push_hoisted_child(mut tree: TaffyTree, cb_node: NodeId, child: NodeId) {
+    let _ = try {
+        tree.nodes.update(cb_node.key, |mut n: NodeData| -> () {
+            n.hoisted_children.push(child)
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+priv fn tree_hoisted_children_cloned(tree: TaffyTree, node: NodeId) -> Vec<NodeId> {
+    let .Some(at) = tree.nodes.index_of(node.key) else { return Vec.new() }
+    tree.nodes.values_view()[at].hoisted_children.clone()
+}
+
+priv fn tree_set_detailed_grid_info(mut tree: TaffyTree, node: NodeId, info: Option<DetailedGridInfo>) {
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.detailed_grid_info = info.clone()
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+priv fn tree_cache_get(mut tree: TaffyTree, node: NodeId, input: LayoutInput) -> Option<LayoutOutput> {
+    let result: Option<LayoutOutput> = .None
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            result = n.cache.get(input)
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+    result
+}
+
+priv fn tree_cache_store(mut tree: TaffyTree, node: NodeId, input: LayoutInput, output: LayoutOutput) {
+    let _ = try {
+        tree.nodes.update(node.key, |mut n: NodeData| -> () {
+            n.cache.store(input, output.clone())
+        })?
+        true
+    } catch {
+        std.NotFound {} => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hidden layout & cumulative pixel rounding (`round_layout`)
+// ---------------------------------------------------------------------------
+
+/// Sets layout to zero for `node` and recursively all descendants (`display: none`).
+pub fn compute_hidden_layout(mut tree: TaffyTree, node: NodeId) -> LayoutOutput {
+    tree_set_unrounded_layout(mut tree, node, Layout.new())
+    tree_clear_hoisted_children(mut tree, node)
+    let kids = tree_children_cloned(tree, node)
+    for child in kids {
+        let _ = compute_hidden_layout(mut tree, child)
+    }
+    LayoutOutput.hidden()
+}
+
+/// Rounds layout coordinates and sizes cumulatively so adjacent boxes have no 1px gaps.
+pub fn round_layout(mut tree: TaffyTree, root: NodeId) {
+    round_layout_inner(mut tree, root, 0.0, 0.0)
+}
+
+priv fn round_layout_inner(mut tree: TaffyTree, node_id: NodeId, cumulative_x: f32, cumulative_y: f32) {
+    let unrounded = tree_get_unrounded_layout(tree, node_id)
+    let mut_layout = unrounded
+
+    let next_cum_x = cumulative_x + unrounded.location.x
+    let next_cum_y = cumulative_y + unrounded.location.y
+
+    mut_layout.location.x = unrounded.location.x.round()
+    mut_layout.location.y = unrounded.location.y.round()
+    mut_layout.size.width = (next_cum_x + unrounded.size.width).round() - next_cum_x.round()
+    mut_layout.size.height = (next_cum_y + unrounded.size.height).round() - next_cum_y.round()
+    mut_layout.scrollbar_size.width = unrounded.scrollbar_size.width.round()
+    mut_layout.scrollbar_size.height = unrounded.scrollbar_size.height.round()
+    mut_layout.border.left = (next_cum_x + unrounded.border.left).round() - next_cum_x.round()
+    mut_layout.border.right = (next_cum_x + unrounded.size.width).round()
+        - (next_cum_x + unrounded.size.width - unrounded.border.right).round()
+    mut_layout.border.top = (next_cum_y + unrounded.border.top).round() - next_cum_y.round()
+    mut_layout.border.bottom = (next_cum_y + unrounded.size.height).round()
+        - (next_cum_y + unrounded.size.height - unrounded.border.bottom).round()
+    mut_layout.padding.left = (next_cum_x + unrounded.padding.left).round() - next_cum_x.round()
+    mut_layout.padding.right = (next_cum_x + unrounded.size.width).round()
+        - (next_cum_x + unrounded.size.width - unrounded.padding.right).round()
+    mut_layout.padding.top = (next_cum_y + unrounded.padding.top).round() - next_cum_y.round()
+    mut_layout.padding.bottom = (next_cum_y + unrounded.size.height).round()
+        - (next_cum_y + unrounded.size.height - unrounded.padding.bottom).round()
+    mut_layout.content_size.width = (next_cum_x + unrounded.content_size.width).round() - next_cum_x.round()
+    mut_layout.content_size.height = (next_cum_y + unrounded.content_size.height).round() - next_cum_y.round()
+
+    tree_set_final_layout(mut tree, node_id, mut_layout)
+
+    let kids = tree_children_cloned(tree, node_id)
+    for child in kids {
+        if !tree_node_position(tree, child).is_out_of_flow() {
+            round_layout_inner(mut tree, child, next_cum_x, next_cum_y)
+        }
+    }
+    let hoisted = tree_hoisted_children_cloned(tree, node_id)
+    for child in hoisted {
+        round_layout_inner(mut tree, child, next_cum_x, next_cum_y)
+    }
+}

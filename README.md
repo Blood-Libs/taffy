@@ -1,0 +1,178 @@
+# `taffy` (Blood `v0.0.26`)
+
+<!-- blood-libs:install:start -->
+> **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/taffy@v0.1.0` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
+<!-- blood-libs:install:end -->
+
+Pure-Blood port of the [DioxusLabs/taffy](https://github.com/DioxusLabs/taffy) CSS layout engine
+(CSS Flexbox, CSS Grid, CSS Block, Leaf layout, Out-of-Flow positioning, layout caching, and
+cumulative subpixel rounding).
+
+- **`caps: []`** — zero host capabilities, zero I/O, deterministic, `wasm32-unknown-unknown` ready.
+- **`0 unsafe`** — 100% safe Blood (`v0.0.26`).
+- **Arena tree (`std.SlotMap`)** — `TaffyTree` stores all nodes in a generation-checked
+  `std.SlotMap<NodeData>` indexed by `Copy` `NodeId` handles (zero reference counting).
+- **Dynamic leaf sizing via `service`** — custom text/image measurement is modeled with pure
+  open interfaces (`service MeasureFunc` and `service LeafMeasure`), avoiding stored closures.
+- **Chrome-verified parity** — 229 real Chrome/Taffy XML fixtures + 6 core engine/regression tests
+  (235/235 passing on `--engine vm`, `0 lint findings`).
+
+---
+
+## Architecture & Module Layout
+
+| File | Responsibility |
+|---|---|
+| `geometry.blood` | `AbsoluteAxis`, `AbstractAxis`, `InBothAbsAxis<T>`, `Size<T>`, `Point<T>`, `Rect<T>`, `Line<T>`, `MinMax<Min, Max>`, CSS min-wins-over-max math helpers |
+| `style.blood` | `AvailableSpace`, `Dimension`, `LengthPercentage`, `LengthPercentageAuto`, `Display`, `BoxSizing`, `Position`, `Overflow`, `Contain`, `Direction`, `TextAlign`, `FlexDirection`, `FlexWrap`, alignment structs (`AlignItems`, `AlignSelf`, `JustifyItems`, `JustifySelf`, `AlignContent`, `JustifyContent` with `Safe`/`Unsafe`), Grid track/repetition/placement types, `Style` (`Style.default()`) |
+| `layout.blood` | `LayoutInput`, `LayoutOutput`, `Layout`, `CollapsibleMarginSet`, `ScrollableOverflow`, `Baselines`, `OofCandidate`, `DetailedGridInfo`, `DetailedGridTracksInfo` |
+| `cache.blood` | Per-node `LayoutCache` (bit-packed `CacheKey`, `final_layout_entry` + 9-slot `measure_entries` clock cache) preventing exponential blowup on deep nested trees |
+| `tree.blood` | `NodeId`, `TaffyError`, `service MeasureFunc`, `service LeafMeasure`, `TaffyTree` (`std.SlotMap<NodeData>` CRUD), `compute_hidden_layout`, cumulative `round_layout` |
+| `align.blood` | Shared CSS Box Alignment (`safe`/`unsafe` overflow fallback, alignment offsets, intrinsic/stretch sizing keywords) |
+| `leaf.blood` | `compute_leaf_layout` + built-in `LeafMeasure.None` and `LeafMeasure.FromMeasureFunc` adapters |
+| `oof.blood` | Unified CSS Positioned Layout pass (`position: absolute` / `fixed`, IMCB, stretch-fit, auto margins, static-position bubbling across `position: static` ancestors, Grid area CB resolution) |
+| `block.blood` | CSS Block & `flow-root` BFC layout (margin collapsing positive/negative/parent-child/collapse-through, `justify-self`, `align-content`, legacy `text-align`, relative insets) |
+| `flexbox.blood` | CSS Flexible Box Level 1 (`compute_flexbox_layout`, flex base size, `wrap`/`wrap-reverse` line collection, iterative grow/shrink min/max freezing, baselines, `gap`, auto margins, `aspect-ratio`, RTL, OOF) |
+| `grid_types.blood` | `OriginZeroLine`, `TrackCounts`, `GridTrack`, dynamically expanding `CellOccupancyMatrix`, `GridItem` with cached intrinsic contributions |
+| `grid_placement.blood` | Explicit grid sizing (`repeat(N)`, `auto-fill`, `auto-fit` track/gutter collapsing), CSS Grid §8.5 auto-placement (`row`, `column`, `row dense`, `column dense`) |
+| `grid_track_sizing.blood` | CSS Grid §11 Track Sizing (1-track fast path + multi-span/flex distribution, intrinsic & `fit-content()` limits, maximize, iterative `fr` sizing, `auto` track stretching, baseline shims) |
+| `grid.blood` | `compute_grid_layout` orchestration (2-pass re-run for indefinite percentages & changed cross-axis intrinsic contributions, track alignment, item alignment, `DetailedGridInfo`) |
+| `compute.blood` | Dispatch (`compute_child_layout`, `compute_root_layout`), cache lookup/store, public `TaffyTree.compute_layout`, `compute_layout_with_measure`, `compute_layout_with_leaf` |
+
+---
+
+## Usage Examples
+
+### 1. Flexbox & Grid layout (`compute_layout`)
+
+```blood
+let tree = TaffyTree.new()
+let left = tree.new_leaf(Style {
+    flex_grow: 1.0,
+    size: Size { width: .Auto, height: .Length(40.0) },
+    ..Style.default()
+})
+let right = tree.new_leaf(Style {
+    flex_grow: 2.0,
+    size: Size { width: .Auto, height: .Length(40.0) },
+    ..Style.default()
+})
+let root = tree.new_with_children(
+    Style {
+        display: .Flex,
+        gap: Size { width: .Length(10.0), height: .Length(0.0) },
+        size: Size { width: .Length(310.0), height: .Length(40.0) },
+        ..Style.default()
+    },
+    [left, right],
+)?
+
+tree.compute_layout(root, AvailableSpace.size_max_content())?
+let l_left = tree.layout(left)?   // x=0, y=0, width=100, height=40
+let l_right = tree.layout(right)? // x=110, y=0, width=200, height=40
+```
+
+### 2. Dynamic leaf measurement via `service MeasureFunc`
+
+```blood
+priv layer TextBoxMeasure(text_node: NodeId): MeasureFunc {
+    fn measure(
+        node_id: NodeId,
+        known_dimensions: Size<Option<f32>>,
+        available_space: Size<AvailableSpace>,
+        _style: Style,
+    ) -> Size<f32> {
+        if node_id == text_node {
+            let w = known_dimensions.width ?? match available_space.width {
+                .Definite(av) => av.min(120.0),
+                .MinContent => 40.0,
+                .MaxContent => 120.0,
+            }
+            let lines = if w < 80.0 { 3.0 } else { 1.0 }
+            Size { width: w, height: known_dimensions.height ?? (lines * 16.0) }
+        } else {
+            Size { width: known_dimensions.width ?? 0.0, height: known_dimensions.height ?? 0.0 }
+        }
+    }
+}
+
+provide { TextBoxMeasure(leaf) } {
+    tree.compute_layout_with_measure(root, AvailableSpace.size_max_content())?
+}
+```
+
+### 3. Inspecting resolved Grid tracks (`DetailedGridInfo`)
+
+```blood
+let .Some(info) = tree.detailed_grid_info(grid_root)? else { ... }
+// info.columns.track_sizes, info.columns.gutter_sizes, info.rows.track_sizes, ...
+```
+
+---
+
+## Parity Matrix vs Upstream `DioxusLabs/taffy` (`v0.17.0`)
+
+| Area | Status | Notes |
+|---|---|---|
+| `TaffyTree` (`SlotMap` arena, CRUD, dirty propagation, stale key errors) | **Full** | Generation-checked `std.SlotMap.Key`, `enable_rounding` / `disable_rounding` |
+| `LayoutCache` (memoization across passes) | **Full** | 1 final entry + 9 measure slots with clock eviction; verified on 24-level nested flex |
+| Cumulative `round_layout` | **Full** | Eliminates subpixel gaps while preserving parent/child edges; optional via `disable_rounding` |
+| Leaf layout (`compute_leaf_layout`, `MeasureFunc`, `LeafMeasure`) | **Full** | Border/padding, `box-sizing`, `aspect-ratio`, scrollbars, custom baselines |
+| CSS Flexbox Level 1 (`compute_flexbox_layout`) | **Full** | All 4 directions, `wrap`/`wrap-reverse`, grow/shrink + min/max freezing, alignment (`safe`/`unsafe`, baselines), `gap`, auto/negative margins, `aspect-ratio`, RTL, `content-box`, OOF |
+| CSS Grid Level 1 (`compute_grid_layout`) | **Full** | Fixed/`%`/`fr`/`0fr`/`auto`/`min-content`/`max-content`/`minmax()`/`fit-content()`, `repeat(N/auto-fill/auto-fit)` with collapsed tracks/gutters, explicit +/- lines & spans, `grid-auto-rows`/`columns`, `grid-auto-flow` (`row`/`column`/`dense`), 2-pass intrinsic & percentage re-run, baselines, `DetailedGridInfo`, OOF grid areas |
+| CSS Block & `flow-root` (`compute_block_layout`) | **Full** | BFC, margin collapsing (positive/negative/mixed/parent-child/collapse-through), `flow-root`, `justify-self`, `align-content` (`safe`/`unsafe`), legacy `text-align`, relative/absolute positioning |
+| Out-of-Flow (`position: absolute` / `fixed` / `static` CB bubbling) | **Full** | Unified `oof.blood` pass across Flex/Grid/Block, IMCB, stretch-fit, auto margins, `aspect-ratio`, static-position fallback |
+| `Display.None` | **Full** | Recursively zeroes hidden subtrees |
+| `contain: layout / paint / size / inline-size` | **Full** | Formatting context establishment, fixed CB trapping, baseline suppression |
+| CSS Floats (`float` / `clear`) | Not implemented | Out of scope for this port (Phase 2) |
+| CSS Grid Level 3 `display: grid-lanes` (masonry) | Not implemented | Out of scope (experimental feature in upstream) |
+| CSS Flexbox Level 2 `flex-wrap: balance` / `flex-line-count` | Not implemented | Out of scope (experimental feature in upstream) |
+| Opaque `calc()` handles | Not implemented | Requires custom callback/handle plumbing |
+| Named grid template areas & bracketed `[line-name]` syntax | Not implemented | Numeric positive/negative lines and `span N` are fully supported |
+| Vertical writing modes (`writing-mode: vertical-*`) | Not implemented | Horizontal LTR and RTL are fully supported |
+| CSS string parser (`parse` feature) / `serde` | Not implemented | Pure typed Blood API (`caps: []`) |
+
+---
+
+## Verification & Quality Gates
+
+```sh
+blood check
+blood test --engine native   # or --engine vm
+blood lint
+```
+
+### Test Suite Breakdown (235 tests, 229 Chrome/Taffy XML fixtures)
+
+- `taffy_tests.blood` — 6 core tests (`TaffyTree` SlotMap CRUD & stale keys, 24-level nested flex `LayoutCache`, `service MeasureFunc`, cumulative `round_layout`, recursive `Display.None`, `DetailedGridInfo`)
+- `flex_tests.blood` — 91 real Chrome/Taffy Flexbox XML fixtures
+- `grid_tests.blood` — 76 real Chrome/Taffy CSS Grid XML fixtures
+- `block_tests.blood` — 62 real Chrome/Taffy XML fixtures (39 Block + 7 BlockFlex + 8 GridFlex + 8 Leaf)
+
+---
+
+<!-- blood-libs:benchmarks:start -->
+## Benchmarks (Blood `v0.0.26` vs Rust `1.101`)
+
+Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/`wasm-ld` 18.1.3, `rustc 1.101.0`, Node.js v22.24.0 V8, `wasm-opt` 108, `gzip -9 -n`) against `DioxusLabs/taffy` 0.17.0 using identical fixtures, identical FNV-1a 64-bit output checksums (`12743746392953004823`), ABBA interleaving, and `5×` liveness gates. Full harness and all 14 libraries: [`Blood-Libs/benchmarks`](https://github.com/Blood-Libs/benchmarks).
+
+**Workload:** Build a 300-node mixed CSS Grid + Flexbox + Block layout tree and compute full layout across two responsive viewports (`1440×900` and `390×844`), matching coordinates to 0.1px.
+
+| Metric | Blood `v0.0.26` (`0 unsafe`) | Rust `1.101` (`lto=fat`) | Comparison |
+|---|---:|---:|---|
+| **Native x86_64 speed** (median, 15 ABBA) | 0.431 ms/call | 0.329 ms/call | Rust 1.31× faster |
+| **Native Peak RSS** (`/usr/bin/time -v`) | 2468 KiB | 2708 KiB | -9% |
+| **Native ELF binary** (stripped release) | 344.1 KiB | 673.4 KiB | -49% |
+| **Release build time** (cold) | 4.5s | 12.4s | 2.8× faster Blood build |
+| **WASM32 speed** (Node V8, 0 host imports) | 0.829 ms/call | 0.499 ms/call | Rust 1.66× faster |
+| **WASM32 `speed` size** (raw / `gzip -9 -n`) | 205.9 KiB / **83.8 KiB** | 344.7 KiB / 117.3 KiB | -29% gzip |
+| **WASM32 `size + wasm-opt -Oz`** (raw / gz) | 122.7 KiB / **57.3 KiB** | 244.6 KiB / 96.5 KiB | -41% gzip |
+| **Native LLVM test suite** (`--engine native`) | `ok listed=0 picked=235 executed=235 passed=235 failed=0 skipped=0 refused=0` (2.62s) | — | 0 failed, 0 refused |
+
+> **Honest note:** Blood tracks within 1.31× of upstream Rust natively (`0.431 ms` vs `0.329 ms`) and 1.66× in WASM32, while shipping a 49% smaller native binary and 41% smaller gzipped WASM (`57.3 KiB`).
+<!-- blood-libs:benchmarks:end -->
+
+## License & Credits
+
+Licensed under the [MIT License](LICENSE). See [NOTICE.md](NOTICE.md) for upstream attribution to
+Visly Inc., the Taffy Authors, and `DioxusLabs/taffy` (`v0.17.0`, commit `6552ae5054ca75803adb724dccb2df611c01de94`).

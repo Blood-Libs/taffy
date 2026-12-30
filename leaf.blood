@@ -1,0 +1,186 @@
+/// Leaf node layout algorithm (`compute_leaf_layout`) and built-in `LeafMeasure` layers.
+namespace taffy
+
+@derive(Copy)
+priv struct LeafSizing {
+    min_size: Size<Option<f32>>
+    max_size: Size<Option<f32>>
+    padding_border: Size<f32>
+    box_sizing_adjustment: Size<f32>
+    aspect_ratio: Option<f32>
+}
+
+priv fn leaf_clamp_width(s: LeafSizing, width: f32) -> f32 {
+    f32_maybe_clamp(width, s.min_size.width, s.max_size.width).max(s.padding_border.width)
+}
+
+priv fn leaf_clamp_height(s: LeafSizing, height: f32) -> f32 {
+    f32_maybe_clamp(height, s.min_size.height, s.max_size.height).max(s.padding_border.height)
+}
+
+priv fn leaf_height_from_width(s: LeafSizing, width: f32, ratio: f32) -> f32 {
+    (width - s.box_sizing_adjustment.width) / ratio + s.box_sizing_adjustment.height
+}
+
+priv fn leaf_preferred_size(
+    s: LeafSizing,
+    known_dimensions: Size<Option<f32>>,
+    style_size: Size<Option<f32>>,
+) -> Size<Option<f32>> {
+    let size = size_opt_or(known_dimensions, style_size)
+    let .Some(ratio) = s.aspect_ratio else { return size }
+    match (size.width, size.height) {
+        (.Some(w), .None) if style_size.width is .Some(_) => {
+            Size { width: .Some(w), height: .Some(leaf_height_from_width(s, leaf_clamp_width(s, w), ratio)) }
+        },
+        (.None, .Some(h)) if style_size.height is .Some(_) => {
+            let hc = leaf_clamp_height(s, h) - s.box_sizing_adjustment.height
+            Size { width: .Some(hc * ratio + s.box_sizing_adjustment.width), height: .Some(h) }
+        },
+        _ => size,
+    }
+}
+
+priv fn leaf_used_size(s: LeafSizing, preferred: Size<Option<f32>>, measured: Size<f32>) -> Size<f32> {
+    let width = leaf_clamp_width(s, preferred.width ?? measured.width)
+    let height = match (preferred.height, s.aspect_ratio) {
+        (.Some(h), _) => h,
+        (.None, .Some(ratio)) => measured.height.max(leaf_height_from_width(s, width, ratio)),
+        (.None, .None) => measured.height,
+    }
+    Size { width, height: leaf_clamp_height(s, height) }
+}
+
+/// Computes layout for a leaf node using `measure_fn` to determine its intrinsic content size.
+pub fn compute_leaf_layout(
+    inputs: LayoutInput,
+    style: Style,
+    measure_fn: (Size<Option<f32>>, Size<AvailableSpace>) -> Size<f32>,
+) -> LayoutOutput {
+    let padding = rect_lp_resolve_or_zero(style.padding, inputs.parent_size.width)
+    let border = rect_lp_resolve_or_zero(style.border, inputs.parent_size.width)
+    let padding_border = rect_f32_add(padding, border)
+    let pb_sum = rect_f32_sum_axes(padding_border)
+    let box_sizing_adjustment = if style.box_sizing is .ContentBox { pb_sum } else { Size.zero() }
+
+    let style_size: Size<Option<f32>> = Size.none()
+    let node_min_size: Size<Option<f32>> = Size.none()
+    let node_max_size: Size<Option<f32>> = Size.none()
+    let aspect_ratio: Option<f32> = .None
+    if inputs.sizing_mode is .InherentSize {
+        aspect_ratio = style.aspect_ratio
+        style_size = size_opt_maybe_add_f32(
+            size_dim_maybe_resolve(style.size, inputs.parent_size),
+            box_sizing_adjustment,
+        )
+        node_min_size = size_opt_maybe_add_f32(
+            size_opt_apply_aspect_ratio(size_lpa_maybe_resolve(style.min_size, inputs.parent_size), aspect_ratio),
+            box_sizing_adjustment,
+        )
+        node_max_size = size_opt_maybe_add_f32(
+            size_lpa_maybe_resolve(style.max_size, inputs.parent_size),
+            box_sizing_adjustment,
+        )
+    }
+
+    let sizing = LeafSizing {
+        min_size: node_min_size,
+        max_size: node_max_size,
+        padding_border: pb_sum,
+        box_sizing_adjustment,
+        aspect_ratio,
+    }
+    let node_size = leaf_preferred_size(sizing, inputs.known_dimensions, style_size)
+
+    let scrollbar_gutter_x = if style.overflow.y is .Scroll { style.scrollbar_width } else { 0.0 }
+    let scrollbar_gutter_y = if style.overflow.x is .Scroll { style.scrollbar_width } else { 0.0 }
+    let content_box_inset = Rect {
+        left: padding_border.left,
+        right: padding_border.right + scrollbar_gutter_x,
+        top: padding_border.top,
+        bottom: padding_border.bottom + scrollbar_gutter_y,
+    }
+
+    let has_pos_height = match node_size.height {
+        .Some(h) => h > 0.0,
+        .None => false,
+    }
+    let has_pos_min_height = match node_min_size.height {
+        .Some(h) => h > 0.0,
+        .None => false,
+    }
+    let has_styles_preventing_collapse = !(style.display is .Block)
+        || style.overflow.x.is_scroll_container()
+        || style.overflow.y.is_scroll_container()
+        || style.position.is_out_of_flow()
+        || style.contain.establishes_formatting_context()
+        || padding.top > 0.0
+        || padding.bottom > 0.0
+        || border.top > 0.0
+        || border.bottom > 0.0
+        || has_pos_height
+        || has_pos_min_height
+
+    if inputs.run_mode is .ComputeSize
+        && has_styles_preventing_collapse
+        && size_opt_both_definite(node_size)
+    {
+        return LayoutOutput.from_outer_size(leaf_used_size(sizing, node_size, Size.zero()))
+    }
+
+    let cbi_h = rect_f32_horizontal_sum(content_box_inset)
+    let cbi_v = rect_f32_vertical_sum(content_box_inset)
+    let av_w = match avail_maybe_set(inputs.available_space.width, node_size.width) {
+        .Definite(sz) => AvailableSpace.Definite(f32_maybe_clamp(sz, node_min_size.width, node_max_size.width) - cbi_h),
+        other => other,
+    }
+    let av_h = match avail_maybe_set(inputs.available_space.height, node_size.height) {
+        .Definite(sz) => AvailableSpace.Definite(f32_maybe_clamp(sz, node_min_size.height, node_max_size.height) - cbi_v),
+        other => other,
+    }
+    let avail = Size { width: av_w, height: av_h }
+
+    let measure_kd = match inputs.run_mode {
+        .ComputeSize => inputs.known_dimensions,
+        _ => Size.none(),
+    }
+    let measured_size = measure_fn(measure_kd, avail)
+    let used_size = leaf_used_size(sizing, node_size, size_f32_add(measured_size, rect_f32_sum_axes(content_box_inset)))
+
+    let content_size = Size {
+        width: padding.left + measured_size.width,
+        height: padding.top + measured_size.height,
+    }
+
+    LayoutOutput {
+        size: used_size,
+        content_size,
+        overflow: ScrollableOverflow.from_size(content_size),
+        baselines: Baselines.none(),
+        top_margin: CollapsibleMarginSet.zero(),
+        bottom_margin: CollapsibleMarginSet.zero(),
+        margins_can_collapse_through: !has_styles_preventing_collapse
+            && used_size.height == 0.0
+            && measured_size.height == 0.0,
+        oof_candidates: Vec.new(),
+        oof_positioning_area: .None,
+    }
+}
+
+/// Default `LeafMeasure` layer for trees without custom leaf measurement.
+pub layer LeafMeasure.None: LeafMeasure {
+    fn measure_leaf(inputs: LayoutInput, _node_id: NodeId, style: Style) -> LayoutOutput {
+        compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, _avail: Size<AvailableSpace>| -> Size<f32> {
+            Size { width: known.width ?? 0.0, height: known.height ?? 0.0 }
+        })
+    }
+}
+
+/// Adapter layer that delegates `LeafMeasure` to any user-provided `MeasureFunc` layer.
+pub layer LeafMeasure.FromMeasureFunc: LeafMeasure needs { MeasureFunc } {
+    fn measure_leaf(inputs: LayoutInput, node_id: NodeId, style: Style) -> LayoutOutput {
+        compute_leaf_layout(inputs, style, |known: Size<Option<f32>>, avail: Size<AvailableSpace>| -> Size<f32> {
+            MeasureFunc.measure(node_id, known, avail, style)
+        })
+    }
+}
