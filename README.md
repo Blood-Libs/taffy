@@ -1,7 +1,7 @@
 # `taffy` (Blood `v0.0.26`)
 
 <!-- blood-libs:install:start -->
-> **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/taffy@v0.1.0` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
+> **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/taffy@v0.2.0` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
 <!-- blood-libs:install:end -->
 
 Pure-Blood port of the [DioxusLabs/taffy](https://github.com/DioxusLabs/taffy) CSS layout engine
@@ -152,24 +152,25 @@ blood lint
 ---
 
 <!-- blood-libs:benchmarks:start -->
-## Benchmarks (Blood `v0.0.26` vs Rust `1.101`)
+## Benchmarks (Blood `v0.0.26` / pkg `v0.2.0` vs Rust `1.101`)
 
-Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/`wasm-ld` 18.1.3, `rustc 1.101.0`, Node.js v22.24.0 V8, `wasm-opt` 108, `gzip -9 -n`) against `DioxusLabs/taffy` 0.17.0 using identical fixtures, identical FNV-1a 64-bit output checksums (`12743746392953004823`), ABBA interleaving, and `5×` liveness gates. Full harness and all 14 libraries: [`Blood-Libs/benchmarks`](https://github.com/Blood-Libs/benchmarks).
+Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/`wasm-ld` 18.1.3, `rustc 1.101.0`, Node.js v22.24.0 V8, `wasm-opt` 108, `gzip -9 -n`) against `DioxusLabs/taffy` 0.17.0 using identical fixtures, identical FNV-1a 64-bit output checksums (`12743746392953004823`), ABBA interleaving, and `5×` liveness gates. Full harness and all 22 libraries: [`Blood-Libs/benchmarks`](https://github.com/Blood-Libs/benchmarks).
 
 **Workload:** Build a 300-node mixed CSS Grid + Flexbox + Block layout tree and compute full layout across two responsive viewports (`1440×900` and `390×844`), matching coordinates to 0.1px.
 
 | Metric | Blood `v0.0.26` (`0 unsafe`) | Rust `1.101` (`lto=fat`) | Comparison |
 |---|---:|---:|---|
-| **Native x86_64 speed** (median, 15 ABBA) | 0.431 ms/call | 0.329 ms/call | Rust 1.31× faster |
-| **Native Peak RSS** (`/usr/bin/time -v`) | 2468 KiB | 2708 KiB | -9% |
-| **Native ELF binary** (stripped release) | 344.1 KiB | 673.4 KiB | -49% |
-| **Release build time** (cold) | 4.5s | 12.4s | 2.8× faster Blood build |
-| **WASM32 speed** (Node V8, 0 host imports) | 0.829 ms/call | 0.499 ms/call | Rust 1.66× faster |
-| **WASM32 `speed` size** (raw / `gzip -9 -n`) | 205.9 KiB / **83.8 KiB** | 344.7 KiB / 117.3 KiB | -29% gzip |
-| **WASM32 `size + wasm-opt -Oz`** (raw / gz) | 122.7 KiB / **57.3 KiB** | 244.6 KiB / 96.5 KiB | -41% gzip |
-| **Native LLVM test suite** (`--engine native`) | `ok listed=0 picked=235 executed=235 passed=235 failed=0 skipped=0 refused=0` (2.62s) | — | 0 failed, 0 refused |
+| **Native x86_64 speed** (median, 15 ABBA) | 0.274 ms/call | 0.323 ms/call | **Blood 1.18× faster** |
+| **`v0.1.0` → `v0.2.0` speedup** | `0.431 ms` → **`0.274 ms`** | — | **1.57× faster** (1.76× in WASM) |
+| **Native Peak RSS** (`/usr/bin/time -v`) | 2424 KiB | 2800 KiB | -13% |
+| **Native ELF binary** (stripped release) | 332.9 KiB | 673.4 KiB | -51% |
+| **Release build time** (cold) | 2.5s | 8.2s | 3.3× faster Blood build |
+| **WASM32 speed** (Node V8, 0 host imports) | 0.470 ms/call | 0.506 ms/call | **Blood 1.08× faster** |
+| **WASM32 `speed` size** (raw / `gzip -9 -n`) | 169.7 KiB / **69.6 KiB** | 344.7 KiB / 117.3 KiB | -41% gzip |
+| **WASM32 `size + wasm-opt -Oz`** (raw / gz) | 109.0 KiB / **49.7 KiB** | 244.6 KiB / 96.5 KiB | -48% gzip |
+| **Native LLVM test suite** (`--engine native`) | `ok listed=0 picked=240 executed=240 passed=240 failed=0 skipped=0 refused=0` (2.84s) | — | 0 failed, 0 refused |
 
-> **Honest note:** Blood tracks within 1.31× of upstream Rust natively (`0.431 ms` vs `0.329 ms`) and 1.66× in WASM32, while shipping a 49% smaller native binary and 41% smaller gzipped WASM (`57.3 KiB`).
+> **Honest note:** In `v0.2.0`, flat scratch reuse and layout fast paths delivered a **1.57× speedup** (`0.431 ms` → `0.274 ms`), flipping the lead to **Blood 1.18× faster natively** and **1.08× faster in WASM32**, with 51% smaller ELF, 49% smaller `Oz` gzipped WASM (`49.7 KiB`), and 13% lower RSS.
 <!-- blood-libs:benchmarks:end -->
 
 ## License & Credits
