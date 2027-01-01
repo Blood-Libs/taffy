@@ -1,0 +1,36 @@
+# taffy (Blood-Libs)
+
+> Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) CSS Flexbox, Grid, and Block layout engine (240 Chrome/Taffy fixtures)
+
+- Version: v0.2.0
+- Package name: taffy
+- Install: `blood pkg add github:Blood-Libs/taffy@v0.2.0`
+- License: MIT
+- Purity: caps: [], 0 unsafe, freestanding wasm32-unknown-unknown
+- Category: Media, 3D & Graphics
+- Repository: https://github.com/Blood-Libs/taffy
+- Docs: https://blood-libs.github.io/taffy/
+- Benchmarks: https://blood-libs.github.io/benchmarks/
+
+## Benchmark Summary (vs Rust 1.101, Ryzen 9 9950X3D)
+- Native x86_64: Blood 0.274 ms vs Rust 0.323 ms (1.18x Rust/Blood)
+- WASM32: Blood 0.470 ms vs Rust 0.506 ms
+- Native ELF: Blood 332.9 KiB vs Rust 673.4 KiB (-51%)
+- Peak RSS: Blood 2424 KiB vs Rust 2800 KiB (-13%)
+
+## Modules (15 source files, 16519 LOC, 11 pub fn)
+- `align.blood` (238 LOC, 0 pub fn, 0 pub types)
+- `block.blood` (940 LOC, 2 pub fn, 0 pub types)
+- `cache.blood` (305 LOC, 0 pub fn, 2 pub types)
+- `compute.blood` (490 LOC, 2 pub fn, 0 pub types)
+- `flexbox.blood` (2237 LOC, 1 pub fn, 0 pub types)
+- `geometry.blood` (523 LOC, 0 pub fn, 8 pub types)
+- `grid.blood` (1191 LOC, 1 pub fn, 0 pub types)
+- `grid_placement.blood` (572 LOC, 0 pub fn, 0 pub types)
+- `grid_track_sizing.blood` (1442 LOC, 0 pub fn, 0 pub types)
+- `grid_types.blood` (1027 LOC, 0 pub fn, 0 pub types)
+- `layout.blood` (564 LOC, 0 pub fn, 16 pub types)
+- `leaf.blood` (284 LOC, 1 pub fn, 0 pub types)
+- `oof.blood` (613 LOC, 2 pub fn, 0 pub types)
+- `style.blood` (1206 LOC, 0 pub fn, 31 pub types)
+- `tree.blood` (681 LOC, 2 pub fn, 4 pub types)
